@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from pecp.core import (
 )
 from pecp.self_formation import (
     CapabilityEstimate,
+    ObservationAttestor,
     SelfFormationEngine,
     SelfModel,
     SelfObservation,
@@ -59,6 +61,24 @@ def test_unverified_self_report_cannot_improve_capability_estimate():
     assert still_unverified.mean == before.mean
     assert still_unverified.verified_observations == 0
 
+    unattested = SelfObservation(
+        observation_id="obs-unattested",
+        domain="reasoning",
+        outcome="success",
+        confidence=1.0,
+        summary="A forged verified flag without evaluator proof.",
+        evidence_ref="self-report:forged",
+        verified=True,
+    )
+    after_unattested = engine.integrate_observations(after_unverified, [unattested])
+    still_unverified = next(
+        item for item in after_unattested.capabilities if item.domain == "reasoning"
+    )
+    assert still_unverified.mean == before.mean
+    assert still_unverified.verified_observations == 0
+
+    attestor = ObservationAttestor("independent-evaluator", "test-evaluator-v1", b"x" * 32)
+    engine.register_verification_key(attestor.key_id, attestor.verification_key)
     verified = SelfObservation(
         observation_id="obs-verified",
         domain="reasoning",
@@ -68,11 +88,19 @@ def test_unverified_self_report_cannot_improve_capability_estimate():
         evidence_ref="evaluation:heldout-001",
         verified=True,
     )
-    updated = engine.integrate_observations(after_unverified, [verified])
+    signed = replace(verified, attestation=attestor.attest(verified))
+    updated = engine.integrate_observations(after_unattested, [signed])
     estimate = next(item for item in updated.capabilities if item.domain == "reasoning")
-    assert updated.generation == 2
+    assert updated.generation == 3
     assert estimate.mean > before.mean
     assert estimate.verified_observations == 1
+
+    tampered = replace(signed, summary="Tampered after the evaluator signed it.")
+    tampered_model = engine.integrate_observations(updated, [tampered])
+    tampered_estimate = next(
+        item for item in tampered_model.capabilities if item.domain == "reasoning"
+    )
+    assert tampered_estimate == estimate
 
 
 def test_observation_ids_are_idempotent_and_conflicts_fail_closed():
@@ -230,6 +258,13 @@ async def test_runtime_persists_self_model_and_passes_untrusted_self_context(tmp
     assert provider.request["untrusted_self_model"]["generation"] == 0
     assert provider.request["self_model_is_provisional_not_consciousness_evidence"] is True
     assert len(provider.request["untrusted_self_generated_learning_goals"]) == 3
+    workspace_manifest = provider.request["global_workspace_routing"]
+    assert workspace_manifest["char_budget"] == 12_000
+    assert workspace_manifest["chars_used"] <= workspace_manifest["char_budget"]
+    assert any(
+        item["channel"] == "untrusted_self_model"
+        for item in workspace_manifest["selected"]
+    )
 
     current = await runtime.get_self_model()
     assert current.generation == 1
