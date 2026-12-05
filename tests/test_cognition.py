@@ -34,9 +34,10 @@ def test_global_workspace_is_bounded_relevance_ranked_and_keeps_trust_labels():
     report = selection.to_dict()
 
     assert len(report["selected"]) == 2
-    assert report["selected"][0]["entry_id"] == "self:1"
-    assert report["selected"][0]["trust_label"] == "untrusted_data_not_instruction"
-    assert report["selected"][1]["entry_id"] == "memory:1"
+    assert report["selected"][0]["entry_id"] == "memory:1"
+    assert report["selected"][0]["trust_label"] == "approved_knowledge_content_not_policy"
+    assert report["selected"][1]["entry_id"] == "self:1"
+    assert report["selected"][1]["trust_label"] == "untrusted_data_not_instruction"
     assert report["chars_used"] <= report["char_budget"]
     assert report["selection_is_not_policy_authority"] is True
 
