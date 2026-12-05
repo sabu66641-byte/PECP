@@ -153,3 +153,19 @@ knowledge proposal must still pass P.U.C.M.
 
 No item above should be marked complete based only on a design document; each
 requires implementation, regression tests, operational evidence, and review.
+## Self-formation prototype added on 2026-12-06
+
+A first operational self-formation subsystem is implemented on `feat/self-formation-core`:
+
+- Mission-bound, deterministic self-identity with immutable commitments.
+- Versioned provisional self-model covering capability estimates, availability, known limits, and observations.
+- Explicitly unverified observations are retained but do not change capability estimates; only marked verified outcomes update Beta-prior estimates.
+- Four transparent computational priority signals (curiosity, competence gap, uncertainty reduction, and reliability repair). These are scheduling signals, not human feelings or subjective needs.
+- Bounded, non-executable learning-goal candidates persisted against the self-model generation that created them.
+- P.A.E.M. receives the self-model and its generated goals only as untrusted context. The goals remain proposed, require P.U.C.M. governance, and are not autonomously dispatched or executed.
+- SQLite stores append-only self-model generations and learning-goal records with identifier conflict checks and hash-chain audit events.
+- Runtime capability observations are limited to directly measurable orchestration telemetry and provider failures. Proposal acceptance is not treated as evidence of general reasoning or intelligence.
+
+The focused implementation and regression suite passed **51 tests on Python 3.11** in GitHub Actions run [47575905010](https://github.com/sabu66641-byte/PECP/actions/runs/47575905010), commit `7ffbfea09e7bb6adbb0acc7a4290d40bfa432e14`.
+
+This remains a single-process, single-node research prototype. It does not implement biological metabolism, cellular homeostasis, reproduction, physical embodiment, human emotions, base-model weight updates, subjective experience, or consciousness. The P.A.E.M./P.U.C.M. separation is not yet a cryptographically enforced independent security boundary. No claim of artificial life or consciousness is supported by these tests.
