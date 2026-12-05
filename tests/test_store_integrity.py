@@ -227,3 +227,22 @@ async def test_memory_search_includes_title_and_escapes_like_wildcards(tmp_path)
 
     assert len(await store.retrieve("DistinctiveTitleToken", limit=5)) == 1
     assert await store.retrieve("___", limit=5) == []
+
+
+def test_low_confidence_candidate_requires_human_review():
+    proposal = make_proposal(risk_tags=("low_confidence",))
+    contract = MissionContract(
+        mission_id="test",
+        allowed_source_hosts=frozenset({"docs.python.org"}),
+    )
+
+    decision = GovernanceKernel(contract).evaluate(
+        TaskSpec("task-1", "bounded orchestration"),
+        proposal,
+        [],
+    )
+
+    assert decision.status == "pending_review"
+    assert decision.requires_human_review
+    assert not decision.approved
+    assert "human_review_risk_tag" in decision.reasons
