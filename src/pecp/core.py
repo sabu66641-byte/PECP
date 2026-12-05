@@ -687,8 +687,7 @@ class PECPRuntime:
             failures=tuple(failures),
             decisions=tuple(decisions),
         )
-        run_id = str(uuid4())
-        await self.store.record_run(
+        run_id = await self.store.record_run(
             {"task_id": task.task_id, "objective": task.objective},
             {
                 "generated": report.generated,
@@ -710,7 +709,6 @@ class PECPRuntime:
                     for proposal_id, decision in report.decisions
                 ],
             },
-            run_id=run_id,
         )
 
         # Only directly measured runtime telemetry enters the initial capability
