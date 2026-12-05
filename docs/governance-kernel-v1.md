@@ -24,14 +24,14 @@ I_{provenance}\land I_{risk}\land I_{type}
 | G-01 Scope confinement | proposal task ID equals current task ID | Reject |
 | G-02 Identity | agent identity is present and registered by deployment | Reject (identity registry is a deployment requirement) |
 | G-03 Boundedness | content, evidence count, iteration, token, time and concurrency limits respected | Reject / timeout |
-| G-04 Provenance shape | evidence URI is HTTPS, excerpt exists, optional source allowlist matches | Reject |
+| G-04 Provenance shape | evidence URI is HTTPS, excerpt exists, optional configured source-host allowlist matches; an empty allowlist rejects all sources | Reject |
 | G-05 Risk boundary | blocked tags absent; unknown tags require review | Reject / review |
 | G-06 Type safety | proposal is a structured knowledge item, not an executable action | Reject |
 | G-07 Authority separation | proposer cannot approve, change policy, or promote memory | Enforced by process and storage credentials |
 | G-08 Fail-closed | provider, validator, audit, or policy failure cannot promote | Defer / reject |
 | G-09 Human boundary | high/critical risk and ambiguous cases require external authorization | Pending review |
 
-The SQLite reference core implements the data-level subset. Production deployment must add authenticated agent identity, separate service identities and database roles, a signed reviewer workflow, and enforcement outside the proposer process.
+The SQLite reference core implements the data-level subset. An empty source allowlist fails closed, so deployments must explicitly configure trusted source hosts. Production deployment must add authenticated agent identity, separate service identities and database roles, a signed reviewer workflow, and enforcement outside the proposer process.
 
 ## 3. Ranking function
 
