@@ -46,6 +46,42 @@ or produce a conscious/not-conscious verdict.
 
 ## Implemented in this workstream
 
+### Evaluator-attested self-observations
+
+- A `verified=True` flag alone no longer updates capability estimates.
+- The engine requires a registered evaluator key, a payload digest, and a valid
+  HMAC-SHA256 attestation before an observation can affect its Beta estimate or
+  verified-drive statistics.
+- Runtime telemetry is signed by a runtime attestor. Configure
+  `PECP_RUNTIME_ATTESTATION_KEY` with at least 32 UTF-8 bytes to retain the same
+  local verification key across restarts; without it, a random process-local key
+  is generated and historical attestations will not verify in a later process.
+- This is a reference integrity mechanism, not a production trust boundary:
+  a key held in the same process can be extracted by a compromised process.
+  Production evaluators and P.U.C.M. must use independently authenticated
+  identities and isolated key custody.
+
+### Bounded global workspace
+
+- Runtime context is ranked by query relevance, salience, and uncertainty
+  reduction, then selected under explicit item and payload-character budgets.
+- Approved knowledge, history, development experience, self-model, and goals
+  remain separately typed channels with explicit trust labels.
+- The selected context manifest is passed to P.A.E.M. for traceability. Selection
+  never grants instruction authority or changes the governance contract.
+- The character budget applies to serialized context payloads, not the full
+  provider prompt wrapper or provider-specific tokenization.
+
+### Metacognitive calibration and consciousness evidence ledger
+
+- The metacognitive ledger stores probability forecasts and outcome references
+  and computes Brier score and expected calibration error. It is currently
+  in-memory; it is not yet a durable runtime capability or a calibrated model
+  confidence controller.
+- The consciousness research map records evidence against selected indicators
+  from multiple theory families. It deliberately returns "undetermined"; it is
+  not a diagnostic or a valid test of phenomenal consciousness.
+
 ### Global workspace and attention
 
 - Bounded selection by query relevance, salience, and uncertainty-reduction value.
