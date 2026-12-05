@@ -230,7 +230,7 @@ class ConsciousnessLab:
             raise ValueError("at least one valid CSC trial is required")
         if preregistered is not True:
             raise ValueError("consciousness experiments must be preregistered before execution")
-        conditions=tuple(interventions or self.DEFAULT_INTERVENTIONS)
+        conditions=tuple(self.DEFAULT_INTERVENTIONS if interventions is None else interventions)
         if not any(c.name=="full" for c in conditions):
             raise ValueError("a full-architecture baseline condition is required")
         trial_ids=[t.trial_id for t in trials]
