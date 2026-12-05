@@ -50,7 +50,7 @@ python -m pecp.demo --live
 # Or Anthropic Messages API:
 # PECP_PROVIDER=anthropic, ANTHROPIC_API_KEY=...
 
-# Or Google Gemini generateContent:
+# Or Google Gemini Interactions API:
 # PECP_PROVIDER=gemini, GEMINI_API_KEY=...
 ```
 
