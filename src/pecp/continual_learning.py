@@ -177,7 +177,15 @@ class LowRankContinualLearner:
         self.retention_suites:dict[str,tuple[RegressionExample,...]]={}
         self.checkpoint_store=checkpoint_store
         if checkpoint_store:
-            checkpoint_store.save(self.adapter,"initial-base-adapter")
+            persisted=checkpoint_store.latest_active()
+            if persisted is None:
+                checkpoint_store.save(self.adapter,"initial-base-adapter")
+            else:
+                self.adapter=LowRankAdapter(
+                    [list(row) for row in persisted["a"]],
+                    [list(row) for row in persisted["b"]],
+                    int(persisted["version"]),
+                )
 
     def predict(self,inputs:Sequence[float])->tuple[float,...]:
         x=_vector(inputs,"inputs")
