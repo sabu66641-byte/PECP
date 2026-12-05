@@ -146,11 +146,16 @@ class GlobalWorkspace:
         query_terms = self._terms(query)
         ranked: list[tuple[float, str, WorkspaceEntry, float]] = []
         for entry in items:
-            content_terms = self._terms(entry.serialized)
-            relevance = (
-                len(query_terms.intersection(content_terms)) / len(query_terms)
-                if query_terms else 0.5
-            )
+            serialized = entry.serialized
+            content_terms = self._terms(serialized)
+            content_folded = serialized.casefold()
+            # Whitespace token overlap handles languages such as English.
+            # Substring matching also supports unsegmented scripts such as Japanese.
+            matched_terms = {
+                term for term in query_terms
+                if term in content_terms or term in content_folded
+            }
+            relevance = len(matched_terms) / len(query_terms) if query_terms else 0.5
             score = (
                 0.50 * relevance
                 + 0.30 * float(entry.salience)
