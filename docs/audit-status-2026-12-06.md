@@ -221,3 +221,10 @@ passed **57 tests in 0.88 seconds on Python 3.11**, tested head
 This increment is not merged into `main`. It is stacked on the self-formation
 prototype branch and requires the existing base hardening and self-formation
 PRs to be merged in order.
+
+
+The v0.3 follow-up also added a Japanese-script relevance regression test after
+the first workspace tokenizer failed to recognize unsegmented Japanese text.
+Substring matching was added alongside token overlap. The corrected head
+`a8da9a2fc8e355e4850e26d4bc93a3e6199e745a` passed **58 tests in 0.75 seconds**
+on Python 3.11 in [CI run 47577425471](https://github.com/sabu66641-byte/PECP/actions/runs/47577425471).
