@@ -521,8 +521,10 @@ class PECPRuntime:
         history = await self.store.recent_history(limit=5)
         # Development records are append-only observations. They are explicitly
         # untrusted context, never trusted facts or policy authority.
-        experiences = await self.store.retrieve_development_experiences(
-            task.objective, limit=5
+        experience_reader = getattr(self.store, "retrieve_development_experiences", None)
+        experiences = (
+            await experience_reader(task.objective, limit=5)
+            if experience_reader is not None else []
         )
         proposals, failures = await self.emergence.generate(
             task,
