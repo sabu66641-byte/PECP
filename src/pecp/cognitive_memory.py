@@ -161,7 +161,9 @@ class CognitiveMemoryStore:
         self.initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self._connect_target, uri=self._is_memory, timeout=15)
+        connection = sqlite3.connect(
+            self._connect_target, uri=self._is_memory, timeout=15, isolation_level=None
+        )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
         if self.database_path != ":memory:":
