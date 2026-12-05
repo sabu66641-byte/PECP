@@ -103,3 +103,53 @@ def test_metacognitive_ledger_is_persistent_and_scores_outcomes():
         store.record_metacognitive_outcome({
             "forecast_id":"f1","occurred":False,"evaluator_id":"eval-1","evidence_ref":"eval:2",
         })
+
+
+def test_procedural_skill_can_be_induced_from_repeated_successful_episodes():
+    store=CognitiveMemoryStore(":memory:")
+    trace=[
+        {"op":"read_context","args":{"output":"candidate","key":"item"}},
+        {"op":"check_present","args":{"output":"present","key":"candidate"}},
+    ]
+    for episode_id in ("episode-a","episode-b"):
+        store.add_episode(Episode(
+            episode_id,"2026-12-06T00:00:00+00:00","Repeated successful review",
+            {"skill_steps":trace,"reviewed":True},"success",f"run:{episode_id}",0.95,"untrusted",
+        ))
+
+    skill=store.induce_skill_from_episodes(
+        ["episode-a","episode-b"],skill_id="induced-review",
+        name="Repeated review procedure",
+        description="A closed declarative procedure induced from repeated outcomes",
+        domain="review",
+    )
+    assert skill.status=="candidate"
+    assert skill.steps==tuple(
+        SkillStep(item["op"],item["args"]) for item in trace
+    )
+    with pytest.raises(ValueError,match="not governance-approved"):
+        store.execute_skill("induced-review",{"item":"record"})
+    store.authorize_skill("induced-review",authorization_ref="P.U.C.M.:skill-review")
+    result=store.execute_skill("induced-review",{"item":"record"})
+    assert result["success"] is True
+    assert result["result"]["present"] is True
+
+
+def test_skill_induction_rejects_inconsistent_or_unsuccessful_experience():
+    store=CognitiveMemoryStore(":memory:")
+    first=[{"op":"check_present","args":{"output":"present","key":"item"}}]
+    second=[{"op":"read_context","args":{"output":"copy","key":"item"}}]
+    store.add_episode(Episode("episode-a","t1","first",{"skill_steps":first},"success","run:a"))
+    store.add_episode(Episode("episode-b","t2","second",{"skill_steps":second},"success","run:b"))
+    with pytest.raises(ValueError,match="repeatable procedure"):
+        store.induce_skill_from_episodes(
+            ["episode-a","episode-b"],skill_id="bad-skill",
+            name="Bad skill",description="Inconsistent trace",domain="review",
+        )
+
+    store.add_episode(Episode("episode-c","t3","failure",{"skill_steps":first},"failure","run:c"))
+    with pytest.raises(ValueError,match="successful source episodes"):
+        store.induce_skill_from_episodes(
+            ["episode-a","episode-c"],skill_id="failed-skill",
+            name="Failed skill",description="Includes unsuccessful trace",domain="review",
+        )
