@@ -110,4 +110,10 @@ The initial self-formation subsystem provides a stable mission-bound identity, a
 
 This is functional self-representation, not a claim of biological life, emotion, subjective experience, or consciousness. The taxonomy, implemented boundaries, research gaps, and evaluation requirements are documented in [docs/self-formation-and-intelligence.md](docs/self-formation-and-intelligence.md).
 
+## Complete cognitive systems research increment
+
+The `PECPIntelligenceRuntime` facade now composes persistent episodic/semantic/procedural/prospective memory, governed skill execution, persistent metacognition, evidence-separated social cognition, interventional causal world models, a simulated sensor/action loop, a durable P.U.C.M.-gated learning queue, and an actually trainable low-rank adapter for PECP's local numeric model. It also adds the Counterfactual Self-Continuity (CSC) preregistered consciousness research harness. See [Complete Cognitive Systems v1](docs/complete-cognitive-systems-v1.md).
+
+This is not a claim that PECP has subjective consciousness. The CSC experiment tests causal functional self-continuity and always leaves phenomenal consciousness undetermined. Physical actuation is disabled. The local adapter learner does not update hosted LLM weights.
+
 The next cognitive research increment adds a bounded global workspace, evaluator-attested self-observations, metacognitive calibration metrics, and a theory-relative consciousness evidence ledger. See [Cognitive Self-Formation v0.3](docs/cognitive-self-formation-v0.3.md). The new ledger and workspace are research primitives; they do not confer subjective experience or authorize autonomous task execution.
