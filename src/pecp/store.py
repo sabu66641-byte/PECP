@@ -37,7 +37,8 @@ class SQLiteEventStore:
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA busy_timeout=15000")
         if self.database_path != ":memory:":
-            connection.execute("PRAGMA journal_mode=WAL")
+            if not self._initialized:
+                connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=FULL")
         return connection
 
