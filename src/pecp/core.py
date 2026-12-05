@@ -710,6 +710,7 @@ class PECPRuntime:
                 ],
             },
         )
+        run_id = run_id or str(uuid4())
 
         # Only directly measured runtime telemetry enters the initial capability
         # estimator. Proposal acceptance is deliberately not treated as proof of
