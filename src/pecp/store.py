@@ -130,6 +130,31 @@ class SQLiteEventStore:
                 CREATE INDEX IF NOT EXISTS idx_development_experiences_created
                     ON development_experiences(created_at);
 
+                CREATE TABLE IF NOT EXISTS self_model_snapshots (
+                    identity_id TEXT NOT NULL,
+                    generation INTEGER NOT NULL,
+                    mission_id TEXT NOT NULL,
+                    snapshot_json TEXT NOT NULL,
+                    snapshot_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(identity_id, generation)
+                );
+                CREATE INDEX IF NOT EXISTS idx_self_model_identity_generation
+                    ON self_model_snapshots(identity_id, generation);
+
+                CREATE TABLE IF NOT EXISTS self_learning_goals (
+                    goal_id TEXT PRIMARY KEY,
+                    identity_id TEXT NOT NULL,
+                    source_generation INTEGER NOT NULL,
+                    goal_json TEXT NOT NULL,
+                    goal_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(identity_id, source_generation)
+                        REFERENCES self_model_snapshots(identity_id, generation)
+                );
+                CREATE INDEX IF NOT EXISTS idx_self_learning_goals_identity
+                    ON self_learning_goals(identity_id, created_at);
+
                 CREATE TABLE IF NOT EXISTS audit_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     event_type TEXT NOT NULL,
@@ -611,3 +636,180 @@ class SQLiteEventStore:
     async def verify_audit(self) -> tuple[bool, int]:
         await self.initialize()
         return await asyncio.to_thread(self._verify_audit_sync)
+
+    def _save_self_model_snapshot_sync(self, snapshot: dict[str, Any]) -> str:
+        identity_id = snapshot["identity_id"]
+        mission_id = snapshot["mission_id"]
+        generation = snapshot["generation"]
+        snapshot_json = self._json(snapshot)
+        snapshot_hash = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT snapshot_hash FROM self_model_snapshots WHERE identity_id=? AND generation=?",
+                (identity_id, generation),
+            ).fetchone()
+            if existing is not None:
+                if existing["snapshot_hash"] != snapshot_hash:
+                    connection.rollback()
+                    raise ValueError("self-model generation already exists with different content")
+                connection.commit()
+                return snapshot_hash
+
+            latest = connection.execute(
+                """SELECT generation, mission_id FROM self_model_snapshots
+                   WHERE identity_id=? ORDER BY generation DESC LIMIT 1""",
+                (identity_id,),
+            ).fetchone()
+            if latest is None:
+                if generation != 0:
+                    connection.rollback()
+                    raise ValueError("the first self-model snapshot must be generation 0")
+            else:
+                if latest["mission_id"] != mission_id:
+                    connection.rollback()
+                    raise ValueError("self-model mission identity is immutable")
+                if generation != latest["generation"] + 1:
+                    connection.rollback()
+                    raise ValueError("self-model generations must be appended consecutively")
+
+            connection.execute(
+                """INSERT INTO self_model_snapshots
+                   (identity_id, generation, mission_id, snapshot_json, snapshot_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (identity_id, generation, mission_id, snapshot_json, snapshot_hash, utc_now()),
+            )
+            self._append_audit(
+                connection,
+                "self_model.snapshot_created",
+                identity_id,
+                {"generation": generation, "mission_id": mission_id, "snapshot_hash": snapshot_hash},
+            )
+            connection.commit()
+        return snapshot_hash
+
+    async def save_self_model_snapshot(self, snapshot: dict[str, Any]) -> str:
+        if not isinstance(snapshot, dict):
+            raise ValueError("self-model snapshot must be an object")
+        identity_id = snapshot.get("identity_id")
+        mission_id = snapshot.get("mission_id")
+        generation = snapshot.get("generation")
+        identity = snapshot.get("identity")
+        if (
+            not isinstance(identity_id, str) or not identity_id.strip()
+            or not isinstance(mission_id, str) or not mission_id.strip()
+            or isinstance(generation, bool) or not isinstance(generation, int) or generation < 0
+            or not isinstance(identity, dict)
+            or identity.get("identity_id") != identity_id
+            or identity.get("mission_id") != mission_id
+        ):
+            raise ValueError("self-model identity and generation fields are invalid")
+        await self.initialize()
+        return await asyncio.to_thread(self._save_self_model_snapshot_sync, snapshot)
+
+    def _latest_self_model_snapshot_sync(self, identity_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """SELECT snapshot_json FROM self_model_snapshots
+                   WHERE identity_id=? ORDER BY generation DESC LIMIT 1""",
+                (identity_id,),
+            ).fetchone()
+        return json.loads(row["snapshot_json"]) if row else None
+
+    async def latest_self_model_snapshot(self, identity_id: str) -> dict[str, Any] | None:
+        if not isinstance(identity_id, str) or not identity_id.strip():
+            raise ValueError("identity_id is required")
+        await self.initialize()
+        return await asyncio.to_thread(self._latest_self_model_snapshot_sync, identity_id)
+
+    def _save_self_learning_goal_sync(self, goal: dict[str, Any]) -> str:
+        goal_json = self._json(goal)
+        goal_hash = hashlib.sha256(goal_json.encode("utf-8")).hexdigest()
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT goal_hash FROM self_learning_goals WHERE goal_id=?",
+                (goal["goal_id"],),
+            ).fetchone()
+            if existing is not None:
+                if existing["goal_hash"] != goal_hash:
+                    connection.rollback()
+                    raise ValueError("goal_id already exists with different content")
+                connection.commit()
+                return goal_hash
+
+            snapshot = connection.execute(
+                """SELECT 1 FROM self_model_snapshots
+                   WHERE identity_id=? AND generation=?""",
+                (goal["identity_id"], goal["source_generation"]),
+            ).fetchone()
+            if snapshot is None:
+                connection.rollback()
+                raise ValueError("learning goal must reference a persisted self-model generation")
+            connection.execute(
+                """INSERT INTO self_learning_goals
+                   (goal_id, identity_id, source_generation, goal_json, goal_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    goal["goal_id"], goal["identity_id"], goal["source_generation"],
+                    goal_json, goal_hash, utc_now(),
+                ),
+            )
+            self._append_audit(
+                connection,
+                "self_model.learning_goal_proposed",
+                goal["goal_id"],
+                {
+                    "identity_id": goal["identity_id"],
+                    "source_generation": goal["source_generation"],
+                    "priority": goal["priority"],
+                    "requires_governance": True,
+                    "execution_authorized": False,
+                },
+            )
+            connection.commit()
+        return goal_hash
+
+    async def save_self_learning_goal(self, goal: dict[str, Any]) -> str:
+        if not isinstance(goal, dict):
+            raise ValueError("learning goal must be an object")
+        required = ("goal_id", "identity_id", "domain", "objective", "rationale")
+        if any(not isinstance(goal.get(key), str) or not goal[key].strip() for key in required):
+            raise ValueError("learning goal identity and text fields are required")
+        generation = goal.get("source_generation")
+        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+            raise ValueError("source_generation must be a non-negative integer")
+        if (
+            goal.get("status") != "proposed"
+            or goal.get("requires_governance") is not True
+            or goal.get("execution_authorized") is not False
+        ):
+            raise ValueError("self-generated learning goals must remain proposed and unauthorized")
+        priority = goal.get("priority")
+        if (
+            isinstance(priority, bool) or not isinstance(priority, (int, float))
+            or not math.isfinite(priority) or not 0.0 <= priority <= 1.0
+        ):
+            raise ValueError("learning goal priority must be finite and between 0 and 1")
+        await self.initialize()
+        return await asyncio.to_thread(self._save_self_learning_goal_sync, goal)
+
+    def _list_self_learning_goals_sync(self, identity_id: str, limit: int) -> list[dict[str, Any]]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """SELECT goal_json FROM self_learning_goals
+                   WHERE identity_id=? ORDER BY created_at DESC LIMIT ?""",
+                (identity_id, limit),
+            ).fetchall()
+        return [json.loads(row["goal_json"]) for row in rows]
+
+    async def list_self_learning_goals(
+        self, identity_id: str, limit: int = 10
+    ) -> list[dict[str, Any]]:
+        if not isinstance(identity_id, str) or not identity_id.strip():
+            raise ValueError("identity_id is required")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        await self.initialize()
+        return await asyncio.to_thread(self._list_self_learning_goals_sync, identity_id, limit)
+
