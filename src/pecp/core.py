@@ -591,11 +591,13 @@ class PECPRuntime:
         kernel: GovernanceKernel,
         store: Any,
         self_formation: SelfFormationEngine | None = None,
+        cognitive_runtime: Any | None = None,
     ) -> None:
         self.emergence = emergence
         self.kernel = kernel
         self.store = store
         self.self_formation = self_formation or SelfFormationEngine()
+        self.cognitive_runtime = cognitive_runtime
         configured_key = os.environ.get("PECP_RUNTIME_ATTESTATION_KEY")
         runtime_secret = configured_key.encode("utf-8") if configured_key else secrets.token_bytes(32)
         if len(runtime_secret) < 32:
@@ -873,6 +875,26 @@ class PECPRuntime:
             await self._persist_self_model(updated_model)
             next_goals = self.self_formation.propose_goals(updated_model, limit=3)
             await self._persist_learning_goals(next_goals)
+
+        if self.cognitive_runtime is not None:
+            recorder = getattr(self.cognitive_runtime, "record_pecp_task_run", None)
+            if recorder is not None:
+                recorder(
+                    task_id=task.task_id,
+                    objective=task.objective,
+                    run_id=run_id,
+                    report={
+                        "generated": report.generated,
+                        "approved": report.approved,
+                        "rejected": report.rejected,
+                        "pending_review": report.pending_review,
+                        "failures": [asdict(item) for item in report.failures],
+                    },
+                )
+            task_proposer = getattr(self.cognitive_runtime, "propose_self_learning_tasks", None)
+            if task_proposer is not None:
+                await task_proposer()
+
         return report
 
     async def serve(
