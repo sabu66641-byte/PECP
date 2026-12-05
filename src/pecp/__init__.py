@@ -25,6 +25,7 @@ from .metrics import (
 from .providers import (
     AnthropicMessagesProvider,
     GeminiGenerateContentProvider,
+    GeminiInteractionsProvider,
     OpenAIResponsesProvider,
     ProviderError,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "EmergenceAgent",
     "EmergenceLayer",
     "GeminiGenerateContentProvider",
+    "GeminiInteractionsProvider",
     "GovernanceDecision",
     "GovernanceKernel",
     "KnowledgeBase",
