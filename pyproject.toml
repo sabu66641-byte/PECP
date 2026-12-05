@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Perpetual Emergence Control Protocol: governed continuous adaptation runtime"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary" }
+license = "LicenseRef-Proprietary"
 authors = [{ name = "PECP contributors" }]
 
 [project.optional-dependencies]
@@ -24,3 +24,4 @@ where = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
