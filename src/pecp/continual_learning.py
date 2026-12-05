@@ -107,7 +107,7 @@ class AdapterCheckpointStore:
                 version INTEGER NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
 
     def _connect(self):
-        db=sqlite3.connect(self.database_path,timeout=15)
+        db=sqlite3.connect(self.database_path,timeout=15,isolation_level=None)
         db.row_factory=sqlite3.Row
         return db
 
