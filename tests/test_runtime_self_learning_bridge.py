@@ -57,4 +57,7 @@ async def test_core_runtime_records_episodes_and_proposes_self_learning_tasks(tm
     assert all(item["status"]=="proposed" for item in proposals)
     assert all(item["requires_governance"] is True for item in proposals)
     assert all(item["execution_authorized"] is False for item in proposals)
-    assert await intelligence.autonomy.run_next(object()) is None
+    class NeverCalledExecutor:
+        async def execute(self, task):
+            raise AssertionError("unapproved tasks must never be dispatched")
+    assert await intelligence.autonomy.run_next(NeverCalledExecutor()) is None
