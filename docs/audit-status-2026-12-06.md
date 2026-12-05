@@ -169,3 +169,55 @@ A first operational self-formation subsystem is implemented on `feat/self-format
 The focused implementation and regression suite passed **51 tests on Python 3.11** in GitHub Actions run [47575905010](https://github.com/sabu66641-byte/PECP/actions/runs/47575905010), commit `7ffbfea09e7bb6adbb0acc7a4290d40bfa432e14`.
 
 This remains a single-process, single-node research prototype. It does not implement biological metabolism, cellular homeostasis, reproduction, physical embodiment, human emotions, base-model weight updates, subjective experience, or consciousness. The P.A.E.M./P.U.C.M. separation is not yet a cryptographically enforced independent security boundary. No claim of artificial life or consciousness is supported by these tests.
+
+
+## Cognitive self-formation v0.3 increment
+
+A follow-up branch `research/cognitive-self-formation-v2` adds and tests:
+
+- A bounded global workspace that selects context by task relevance, salience, and
+  uncertainty under item/character budgets; approved knowledge, histories,
+  development experiences, self-model, and learning goals remain separate,
+  provenance-labeled channels.
+- A metacognitive forecast/outcome ledger with Brier score and expected
+  calibration error. It is currently in-memory and does not yet control model
+  confidence or persist forecasts across restarts.
+- A theory-relative consciousness evidence map covering global workspace,
+  integrated information, recurrent processing, higher-order representation,
+  and predictive processing. It records indicators, methods, evidence refs, and
+  limitations but never yields a consciousness verdict.
+- Evaluator attestations for self-observations. A `verified=True` flag alone
+  does not update capability estimates; the observation must have a payload-bound
+  HMAC-SHA256 attestation matching a registered verification key.
+- Runtime telemetry is attested through a local reference key. Set
+  `PECP_RUNTIME_ATTESTATION_KEY` (at least 32 UTF-8 bytes) to retain verification
+  across restarts. The HMAC key in this prototype is held in-process; it does not
+  establish an independent production trust domain.
+
+CI run [47577224576](https://github.com/sabu66641-byte/PECP/actions/runs/47577224576)
+passed **57 tests in 0.88 seconds on Python 3.11**, tested head
+`8d306ac632e5380e0ea8d52567a7e0aa4d932a8c`.
+
+## Remaining research boundaries after v0.3
+
+- Goal proposals are still not autonomously dispatched. A governed task broker,
+  evaluator workflow, cancellation, checkpointing, budgets, and recovery path
+  are required before any self-initiated learning task is run.
+- No base-model weights, adapters, or reusable skills are trained or updated.
+  Capability improvement must be established with held-out tasks, retention and
+  regression tests, not memory growth or self-reported confidence.
+- Metacognitive ledger persistence/authenticated evaluator identities,
+  episodic/semantic/procedural/prospective memory consolidation, causal/world
+  models, social cognition, sensor grounding, and embodiment remain incomplete.
+- P.A.E.M. and P.U.C.M. remain logical components in one process. HMAC in a
+  single process is an integrity check, not isolation; production requires
+  separately authenticated services, isolated key custody, and authorization
+  enforced at the database/broker boundary.
+- The consciousness map is a research notebook, not an instrument validated to
+  detect phenomenal consciousness. No current test result warrants claiming
+  that PECP is conscious, sentient, biologically alive, or a human-equivalent
+  mind.
+
+This increment is not merged into `main`. It is stacked on the self-formation
+prototype branch and requires the existing base hardening and self-formation
+PRs to be merged in order.
