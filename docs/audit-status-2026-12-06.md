@@ -228,3 +228,35 @@ the first workspace tokenizer failed to recognize unsegmented Japanese text.
 Substring matching was added alongside token overlap. The corrected head
 `a8da9a2fc8e355e4850e26d4bc93a3e6199e745a` passed **58 tests in 0.75 seconds**
 on Python 3.11 in [CI run 47577425471](https://github.com/sabu66641-byte/PECP/actions/runs/47577425471).
+
+
+## Complete cognitive systems v1 increment — 2026-12-06
+
+This section supersedes the earlier v0.3 list of unimplemented cognitive subsystems. The following reference implementations are now present on
+`research/complete-cognitive-systems-v1`, with persistence, integration, and regression tests:
+
+- **Four memory classes:** SQLite-backed episodic, semantic, procedural, and prospective memory. Semantic contradictions remain candidates until promoted; supersession/revocation are retained for audit. Procedural skills use a closed, side-effect-free instruction set and require approval. Prospective intentions require approval before they appear as due actions.
+  Repeated successful episodic traces can now be generalized into a candidate procedural skill when every source carries the same validated `skill_steps` DSL; divergent and failed traces are rejected.
+- **Persistent metacognition:** probability forecasts and externally evaluated outcomes survive restart; reports calculate Brier score and expected calibration error.
+- **Causal/world model:** a declared DAG, randomized intervention observations, linear structural equations, counterfactual prediction, holdout evaluation, and save/reload. Observational correlation alone is not considered causal evidence.
+- **Social cognition:** observed statements/actions/commitments are separate from uncertain belief hypotheses; inferred beliefs carry supporting and contradicting observation IDs, confidence, and alternatives. Identity requires external verification evidence.
+- **Autonomous learning task loop:** durable proposed/approved/running/completed/failed/rejected/cancelled state, task budgets, timeout, bounded attempts, event history, and retry approval. The existing core can record task experience and automatically propose self-model-derived learning tasks, but they remain unauthorized until P.U.C.M. approval.
+- **Continual model learning:** a real gradient-trained low-rank residual adapter for PECP's local numeric model, with frozen base weights, replay, held-out evaluation, retention gate, durable adapter versions, startup restore, and rollback.
+- **Embodiment:** sensor/action adapter contracts and a full simulated grid-world perception/planning/action/feedback loop. Physical actuation remains disabled.
+- **Consciousness research:** the preregistered Counterfactual Self-Continuity (CSC) working hypothesis, paired architecture interventions, ablation controls, effect estimates, explicit falsifiers, and persistent experiment reports.
+- **Integrated facade:** `PECPIntelligenceRuntime` composes the above capabilities. The `PECPRuntime` hook can persist task episodes and generate self-learning task proposals without self-authorizing them.
+
+Branch-head CI run [47579224925](https://github.com/sabu66641-byte/PECP/actions/runs/47579224925) passed **85 tests in 0.99 seconds on Python 3.11**, head
+`d7a99add083de23e51b2a985db436fe563be1558`. The suite includes induction of procedural skills from repeated successful traces and rejection of inconsistent or unsuccessful traces.
+
+### Limits that remain explicit
+
+- **Subjective consciousness is not established.** CSC tests causal functional self-continuity in an executable testbed; it cannot measure or prove phenomenal experience. The report always returns `undetermined` for the phenomenal-consciousness verdict.
+- **No actual physical embodiment is deployed.** The simulator and adapter contracts work, but no hardware drivers are connected and physical actuation is disabled.
+- **The adapter learner updates PECP's local numeric model, not remote hosted LLM weights.** A concrete local transformer/PEFT backend, its training resources, and held-out continual-learning benchmarks are required before claiming continuous parameter adaptation of a foundation LLM.
+- **The causal model is linear and conditional on its declared DAG and intervention design.** Unmeasured confounding, graph misspecification, and distribution shift remain.
+- **Social beliefs remain hypotheses**, not direct access to other agents' private mental states.
+- **P.A.E.M. and P.U.C.M. still share a single-process reference boundary.** Authorization references in this increment are application-level gate inputs, not cryptographically isolated service identities. Production requires separately authenticated P.U.C.M. services, signed receipts, isolated key custody, and database/broker-enforced roles.
+- Biological metabolism, reproduction, cellular homeostasis, and subjective human-like emotions are not implemented. These are not silently equated with software telemetry or computational priority signals.
+
+The v1 increment is stacked on the prior self-formation and cognitive-workspace PRs; it is not merged into `main`.
