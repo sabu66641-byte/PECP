@@ -90,7 +90,10 @@ class GridWorld:
     def observe(self) -> SensorFrame:
         x,y=self.position
         local={
-            name:(x+dx,y+dy) in self.obstacles
+            name:(
+                not (0 <= x+dx < self.width and 0 <= y+dy < self.height)
+                or (x+dx,y+dy) in self.obstacles
+            )
             for name,(dx,dy) in self.ACTIONS.items() if name!="wait"
         }
         return SensorFrame(
@@ -164,7 +167,10 @@ class EmbodiedRuntime:
             raise ValueError("physical actuation cannot be enabled by this reference runtime")
 
     @staticmethod
-    def _plan(start: tuple[int,int], goal: tuple[int,int], blocked: set[tuple[int,int]]) -> list[str] | None:
+    def _plan(
+        start: tuple[int,int], goal: tuple[int,int], blocked: set[tuple[int,int]],
+        width: int, height: int,
+    ) -> list[str] | None:
         queue=deque([(start,[])])
         seen={start}
         actions={"north":(0,-1),"south":(0,1),"east":(1,0),"west":(-1,0)}
@@ -176,7 +182,7 @@ class EmbodiedRuntime:
                 nxt=(position[0]+dx,position[1]+dy)
                 if nxt in seen or nxt in blocked:
                     continue
-                if nxt[0]<0 or nxt[1]<0:
+                if not (0 <= nxt[0] < width and 0 <= nxt[1] < height):
                     continue
                 seen.add(nxt)
                 queue.append((nxt,path+[name]))
@@ -203,7 +209,7 @@ class EmbodiedRuntime:
                 if is_blocked:
                     dx,dy=GridWorld.ACTIONS[action]
                     blocked.add((position[0]+dx,position[1]+dy))
-            path=self._plan(position,goal,blocked)
+            path=self._plan(position,goal,blocked,width,height)
             if not path:
                 return {"success":False,"reason":"no_safe_path","trace":[asdict(x) for x in trace],"simulated":True}
             action=path[0]
