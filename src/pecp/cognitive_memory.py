@@ -257,8 +257,8 @@ class CognitiveMemoryStore:
             raise ValueError("invalid episode query or limit")
         clauses, params = [], []
         if query:
-            clauses.append("(narrative LIKE ? OR outcome LIKE ? OR context_json LIKE ?)")
-            pattern = "%" + query.replace("%", "\\%").replace("_", "\\_") + "%"
+            clauses.append("(narrative LIKE ? ESCAPE '\\' OR outcome LIKE ? ESCAPE '\\' OR context_json LIKE ? ESCAPE '\\')")
+            pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             params.extend([pattern, pattern, pattern])
         if not include_untrusted:
             clauses.append("trust='approved'")
@@ -361,6 +361,18 @@ class CognitiveMemoryStore:
             db.execute("INSERT INTO skills VALUES(?,?,?,?,?,?,?)",(
                 skill.skill_id,skill.name,skill.domain,payload,skill.version,skill.status,_now()
             ))
+
+    def authorize_skill(self, skill_id: str, *, authorization_ref: str) -> None:
+        if not isinstance(authorization_ref, str) or not authorization_ref.strip():
+            raise ValueError("skill approval requires governance authorization")
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT payload_json,status FROM skills WHERE skill_id=?", (skill_id,)).fetchone()
+            if row is None or row["status"] != "candidate":
+                raise ValueError("candidate skill not found")
+            payload = json.loads(row["payload_json"])
+            payload["status"] = "approved"
+            db.execute("UPDATE skills SET payload_json=?,status='approved' WHERE skill_id=?",
+                       (_json(payload), skill_id))
 
     def execute_skill(self, skill_id: str, context: Mapping[str, Any], *, max_steps: int = 32) -> dict[str, Any]:
         if not isinstance(context, Mapping):
