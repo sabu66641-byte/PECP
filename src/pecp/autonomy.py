@@ -226,8 +226,8 @@ class BoundedLearningOrchestrator:
             if row is None:return None
             result=dict(row)
             result["payload"]=json.loads(result.pop("payload_json"))
-            result["result"]=json.loads(result.pop("result_json")) if result["result_json"] else None
-            result.pop("result_json")
+            stored_result=result.pop("result_json")
+            result["result"]=json.loads(stored_result) if stored_result else None
             return result
 
     def events(self,task_id:str)->list[dict[str,Any]]:
