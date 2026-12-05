@@ -116,7 +116,7 @@ class GlobalWorkspace:
     It does not execute items, elevate their trust, or modify mission constraints.
     """
 
-    _TOKEN = re.compile(r"[\\w]+", re.UNICODE)
+    _TOKEN = re.compile(r"[\w]+", re.UNICODE)
 
     @classmethod
     def _terms(cls, value: str) -> set[str]:
