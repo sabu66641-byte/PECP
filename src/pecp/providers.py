@@ -59,7 +59,8 @@ class _HTTPJSONProvider:
                 return parsed
         except urllib.error.HTTPError as error:
             body_text = error.read(4096).decode("utf-8", errors="replace")
-            retryable = error.code in {408, 425, 429, 500, 502, 503, 504}
+            # Only retry explicit throttling/early-data responses. A timeout or server error may follow a billed generation, so replaying POST can duplicate work and cost.
+            retryable = error.code in {425, 429}
             raise _HTTPStatusError(error.code, body_text, retryable) from error
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
             raise ProviderError(f"provider transport or response error: {error}") from error
@@ -75,10 +76,7 @@ class _HTTPJSONProvider:
                 last_error = error
                 if not error.retryable or attempt >= self.max_retries:
                     raise ProviderError(f"provider HTTP {error.status}: {error.detail}") from error
-            except ProviderError as error:
-                last_error = error
-                if attempt >= self.max_retries:
-                    raise
+            # Transport/parser failures are not replayed: provider-side execution may already have been billed.
             await asyncio.sleep(min(0.5 * (2**attempt), 4.0))
         raise ProviderError(str(last_error or "provider request failed"))
 
@@ -246,7 +244,7 @@ class GeminiInteractionsProvider(_HTTPJSONProvider):
         if not fragments:
             status = response.get("status", "unknown")
             raise ProviderError(f"Gemini interaction returned no model text (status={status})")
-        return _decode_json_object("\\n".join(fragments))
+        return _decode_json_object("\n".join(fragments))
 
 
 class GeminiGenerateContentProvider(GeminiInteractionsProvider):
