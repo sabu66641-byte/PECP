@@ -554,6 +554,12 @@ class CognitiveMemoryStore:
                 "inferred_beliefs":[json.loads(row["payload_json"]) for row in beliefs],
                 "inferences_are_not_observed_facts":True}
 
+    def social_agent_ids(self) -> list[str]:
+        with closing(self._connect()) as db:
+            rows=db.execute("""SELECT agent_id FROM social_observations
+                UNION SELECT agent_id FROM social_beliefs ORDER BY agent_id""").fetchall()
+        return [row["agent_id"] for row in rows]
+
     def record_causal_observation(self, model_id: str, observation: Mapping[str, Any]) -> None:
         if not isinstance(model_id,str) or not model_id.strip() or not isinstance(observation,Mapping):
             raise ValueError("model_id and observation mapping are required")
