@@ -140,10 +140,17 @@ class SelfObservation:
             object.__setattr__(self, "attestation", MappingProxyType(attestation))
 
     def to_dict(self) -> dict[str, Any]:
-        result = asdict(self)
-        if self.attestation is not None:
-            result["attestation"] = dict(self.attestation)
-        return result
+        return {
+            "observation_id": self.observation_id,
+            "domain": self.domain,
+            "outcome": self.outcome,
+            "confidence": float(self.confidence),
+            "summary": self.summary,
+            "evidence_ref": self.evidence_ref,
+            "verified": self.verified,
+            "created_at": self.created_at,
+            "attestation": dict(self.attestation) if self.attestation is not None else None,
+        }
 
 
 class ObservationAttestor:
