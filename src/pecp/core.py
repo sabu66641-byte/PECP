@@ -78,6 +78,8 @@ class Proposal:
             raise ValueError("model output must include string title and content")
         if not isinstance(raw_evidence, list) or not isinstance(raw_tags, list):
             raise ValueError("evidence and risk_tags must be arrays")
+        if any(not isinstance(tag, str) for tag in raw_tags):
+            raise ValueError("risk_tags must contain strings")
         evidence: list[EvidenceRef] = []
         for item in raw_evidence:
             if not isinstance(item, dict):
@@ -246,11 +248,18 @@ class GovernanceKernel:
         known_tags = {"low_confidence", "conflicting_sources", "stale_source", "sensitive_data", "unknown"}
         if set(proposal.risk_tags) - known_tags - self.contract.blocked_risk_tags:
             reasons.append("unknown_risk_tag_requires_review")
+        if set(proposal.risk_tags).intersection({"conflicting_sources", "sensitive_data", "unknown"}):
+            reasons.append("human_review_risk_tag")
+        if "stale_source" in proposal.risk_tags:
+            reasons.append("stale_source")
 
         # Hard invariants are evaluated before a weighted score is considered.
         metrics = self._score(task, proposal, memory)
         if reasons:
-            requires_review = "unknown_risk_tag_requires_review" in reasons
+            requires_review = any(
+                reason in reasons
+                for reason in ("unknown_risk_tag_requires_review", "human_review_risk_tag")
+            )
             return GovernanceDecision(
                 status="pending_review" if requires_review else "rejected",
                 approved=False,
@@ -390,8 +399,11 @@ class PECPRuntime:
     async def process_task(self, task: TaskSpec) -> RunReport:
         await self.store.initialize()
         memory = await self.store.retrieve(task.objective, limit=8)
+        history = await self.store.recent_history(limit=5)
+        # Execution history is context for bounded operational reflection, not a
+        # source of trusted factual memory and never a source of policy authority.
         proposals, failures = await self.emergence.generate(
-            task, memory, self.kernel.contract.max_candidates_per_task
+            task, memory + history, self.kernel.contract.max_candidates_per_task
         )
         approved = rejected = pending = 0
         decisions: list[tuple[str, GovernanceDecision]] = []
@@ -408,7 +420,7 @@ class PECPRuntime:
             else:
                 rejected += 1
 
-        return RunReport(
+        report = RunReport(
             task_id=task.task_id,
             generated=len(proposals),
             approved=approved,
@@ -417,6 +429,17 @@ class PECPRuntime:
             failures=tuple(failures),
             decisions=tuple(decisions),
         )
+        await self.store.record_run(
+            {"task_id": task.task_id, "objective": task.objective},
+            {
+                "generated": report.generated,
+                "approved": report.approved,
+                "rejected": report.rejected,
+                "pending_review": report.pending_review,
+                "failures": [asdict(item) for item in report.failures],
+            },
+        )
+        return report
 
     async def serve(
         self,
