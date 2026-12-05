@@ -96,11 +96,12 @@ def test_unverified_self_report_cannot_improve_capability_estimate():
     assert estimate.verified_observations == 1
 
     tampered = replace(signed, summary="Tampered after the evaluator signed it.")
-    tampered_model = engine.integrate_observations(updated, [tampered])
+    tampered_model = engine.integrate_observations(after_unattested, [tampered])
     tampered_estimate = next(
         item for item in tampered_model.capabilities if item.domain == "reasoning"
     )
-    assert tampered_estimate == estimate
+    assert tampered_estimate.mean == before.mean
+    assert tampered_estimate.verified_observations == 0
 
 
 def test_observation_ids_are_idempotent_and_conflicts_fail_closed():
