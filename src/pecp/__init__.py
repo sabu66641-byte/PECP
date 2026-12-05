@@ -29,12 +29,24 @@ from .providers import (
     OpenAIResponsesProvider,
     ProviderError,
 )
+from .self_formation import (
+    CapabilityEstimate,
+    DriveState,
+    LearningGoal,
+    SelfFormationEngine,
+    SelfIdentity,
+    SelfModel,
+    SelfObservation,
+)
 from .store import SQLiteEventStore
 
 __all__ = [
     "AgentConfig",
     "AnthropicMessagesProvider",
     "BenchmarkReport",
+    "CapabilityEstimate",
+    "DriveState",
+    "LearningGoal",
     "EmergenceAgent",
     "EmergenceLayer",
     "GeminiGenerateContentProvider",
@@ -54,6 +66,10 @@ __all__ = [
     "ProviderError",
     "RunReport",
     "SQLiteEventStore",
+    "SelfFormationEngine",
+    "SelfIdentity",
+    "SelfModel",
+    "SelfObservation",
     "TaskObservation",
     "TaskSpec",
     "build_report",
