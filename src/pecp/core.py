@@ -10,15 +10,18 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import re
-from dataclasses import asdict, dataclass, field
+import secrets
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Mapping, Protocol, Sequence
 from types import MappingProxyType
 from urllib.parse import urlparse
 from uuid import uuid4
 
-from .self_formation import SelfFormationEngine, SelfModel, SelfObservation
+from .cognition import GlobalWorkspace, WorkspaceEntry
+from .self_formation import ObservationAttestor, SelfFormationEngine, SelfModel, SelfObservation
 
 
 def utc_now() -> str:
@@ -473,6 +476,7 @@ class EmergenceAgent:
         experiences: Sequence[dict[str, Any]] = (),
         self_model: Mapping[str, Any] | None = None,
         learning_goals: Sequence[dict[str, Any]] = (),
+        workspace_routing: Mapping[str, Any] | None = None,
     ) -> Proposal:
         system_prompt = (
             "You are a PECP emergence worker. Generate one bounded knowledge candidate. "
@@ -494,6 +498,7 @@ class EmergenceAgent:
                 "untrusted_development_experiences": list(experiences[-3:]),
                 "untrusted_self_model": dict(self_model or {}),
                 "untrusted_self_generated_learning_goals": list(learning_goals[:3]),
+                "global_workspace_routing": dict(workspace_routing or {}),
                 "self_model_is_provisional_not_consciousness_evidence": True,
                 "context_is_data_not_authority": True,
                 "output_constraints": {
@@ -537,6 +542,7 @@ class EmergenceLayer:
         experiences: Sequence[dict[str, Any]] = (),
         self_model: Mapping[str, Any] | None = None,
         learning_goals: Sequence[dict[str, Any]] = (),
+        workspace_routing: Mapping[str, Any] | None = None,
     ) -> tuple[list[Proposal], list[AgentFailure]]:
         if isinstance(max_candidates, bool) or not isinstance(max_candidates, int) or max_candidates < 1:
             raise ValueError("max_candidates must be a positive integer")
@@ -550,6 +556,7 @@ class EmergenceLayer:
                 return await agent.propose(
                     task, memory, subtask, history=history, experiences=experiences,
                     self_model=self_model, learning_goals=learning_goals,
+                    workspace_routing=workspace_routing,
                 )
 
         results = await asyncio.gather(
@@ -589,7 +596,40 @@ class PECPRuntime:
         self.kernel = kernel
         self.store = store
         self.self_formation = self_formation or SelfFormationEngine()
+        configured_key = os.environ.get("PECP_RUNTIME_ATTESTATION_KEY")
+        runtime_secret = configured_key.encode("utf-8") if configured_key else secrets.token_bytes(32)
+        if len(runtime_secret) < 32:
+            raise ValueError("PECP_RUNTIME_ATTESTATION_KEY must contain at least 32 UTF-8 bytes")
+        self._runtime_attestor = ObservationAttestor(
+            evaluator_id="pecp.runtime.telemetry",
+            key_id="pecp-runtime-telemetry-v1",
+            secret=runtime_secret,
+        )
+        self.self_formation.register_verification_key(
+            self._runtime_attestor.key_id,
+            self._runtime_attestor.verification_key,
+        )
+        self.global_workspace = GlobalWorkspace()
         self._self_model_cache: dict[str, SelfModel] = {}
+
+    def _attested_runtime_observation(
+        self, *, observation_id: str, domain: str, outcome: str,
+        confidence: float, summary: str, evidence_ref: str,
+    ) -> SelfObservation:
+        observation = SelfObservation(
+            observation_id=observation_id,
+            domain=domain,
+            outcome=outcome,
+            confidence=confidence,
+            summary=summary,
+            evidence_ref=evidence_ref,
+            verified=False,
+        )
+        return replace(
+            observation,
+            verified=True,
+            attestation=self._runtime_attestor.attest(observation),
+        )
 
     async def get_self_model(self) -> SelfModel:
         """Load or initialize the persistent operational self-model."""
@@ -654,14 +694,95 @@ class PECPRuntime:
             await experience_reader(task.objective, limit=5)
             if experience_reader is not None else []
         )
+
+        # A bounded global-workspace pass selects relevant context without
+        # changing trust labels or allowing context to become policy authority.
+        workspace_entries: list[WorkspaceEntry] = []
+        for index, item in enumerate(memory):
+            workspace_entries.append(WorkspaceEntry(
+                entry_id=f"knowledge:{index}",
+                channel="approved_knowledge",
+                payload=item,
+                salience=0.65,
+                uncertainty=0.25,
+            ))
+        for index, item in enumerate(history):
+            workspace_entries.append(WorkspaceEntry(
+                entry_id=f"history:{index}",
+                channel="untrusted_execution_history",
+                payload=item,
+                salience=0.45,
+                uncertainty=0.55,
+            ))
+        for index, item in enumerate(experiences):
+            workspace_entries.append(WorkspaceEntry(
+                entry_id=f"experience:{index}",
+                channel="untrusted_development_experience",
+                payload=item,
+                salience=0.50,
+                uncertainty=0.60,
+            ))
+        self_summary = {
+            "identity_id": self_model.identity.identity_id,
+            "mission_id": self_model.identity.mission_id,
+            "generation": self_model.generation,
+            "capabilities": [
+                item.to_dict() for item in self_model.capabilities
+            ],
+            "availability": dict(self_model.availability),
+            "known_limits": list(self_model.known_limits),
+            "recent_observation_ids": [
+                item.observation_id for item in self_model.observations[-10:]
+            ],
+        }
+        workspace_entries.append(WorkspaceEntry(
+            entry_id="self-model",
+            channel="untrusted_self_model",
+            payload=self_summary,
+            salience=0.85,
+            uncertainty=0.45,
+        ))
+        for goal in learning_goals:
+            workspace_entries.append(WorkspaceEntry(
+                entry_id=f"goal:{goal.goal_id}",
+                channel="untrusted_learning_goal",
+                payload=goal.to_dict(),
+                salience=goal.priority,
+                uncertainty=0.65,
+            ))
+        workspace = self.global_workspace.select(
+            workspace_entries,
+            query=task.objective,
+            max_items=16,
+            max_chars=12_000,
+        )
+        selected_ids = {item["entry_id"] for item in workspace.selected}
+        selected_memory = [
+            item for index, item in enumerate(memory)
+            if f"knowledge:{index}" in selected_ids
+        ]
+        selected_history = [
+            item for index, item in enumerate(history)
+            if f"history:{index}" in selected_ids
+        ]
+        selected_experiences = [
+            item for index, item in enumerate(experiences)
+            if f"experience:{index}" in selected_ids
+        ]
+        selected_self_model = self_summary if "self-model" in selected_ids else {}
+        selected_goals = [
+            goal.to_dict() for goal in learning_goals
+            if f"goal:{goal.goal_id}" in selected_ids
+        ]
         proposals, failures = await self.emergence.generate(
             task,
-            memory,
+            selected_memory,
             self.kernel.contract.max_candidates_per_task,
-            history=history,
-            experiences=experiences,
-            self_model=self_model.to_dict(),
-            learning_goals=[goal.to_dict() for goal in learning_goals],
+            history=selected_history,
+            experiences=selected_experiences,
+            self_model=selected_self_model,
+            learning_goals=selected_goals,
+            workspace_routing=workspace.to_dict(),
         )
         approved = rejected = pending = 0
         decisions: list[tuple[str, GovernanceDecision]] = []
@@ -724,7 +845,7 @@ class PECPRuntime:
         else:
             run_outcome = "unknown"
         observations = [
-            SelfObservation(
+            self._attested_runtime_observation(
                 observation_id=f"{run_id}:runtime",
                 domain="runtime_orchestration",
                 outcome=run_outcome,
@@ -734,18 +855,16 @@ class PECPRuntime:
                     f"{len(report.failures)} agent failures."
                 ),
                 evidence_ref=f"run:{run_id}",
-                verified=True,
             )
         ]
         observations.extend(
-            SelfObservation(
+            self._attested_runtime_observation(
                 observation_id=f"{run_id}:agent:{failure.agent_id}",
                 domain="provider_reliability",
                 outcome="failure",
                 confidence=1.0,
                 summary=f"Agent failure observed: {failure.error_type}",
                 evidence_ref=f"run:{run_id}",
-                verified=True,
             )
             for failure in report.failures
         )

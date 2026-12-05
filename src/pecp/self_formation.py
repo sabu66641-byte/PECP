@@ -8,6 +8,8 @@ governance before execution or integration.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import json
 import math
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -111,6 +113,7 @@ class SelfObservation:
     evidence_ref: str
     verified: bool = False
     created_at: str = field(default_factory=_now)
+    attestation: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
         for name in ("observation_id", "domain", "summary", "evidence_ref"):
@@ -124,9 +127,84 @@ class SelfObservation:
             raise ValueError("confidence must be greater than zero")
         if type(self.verified) is not bool:
             raise ValueError("verified must be a boolean")
+        if self.attestation is not None:
+            if not isinstance(self.attestation, Mapping):
+                raise ValueError("attestation must be a mapping")
+            attestation = dict(self.attestation)
+            if any(
+                not isinstance(key, str) or not key.strip()
+                or not isinstance(value, str) or not value.strip()
+                for key, value in attestation.items()
+            ):
+                raise ValueError("attestation fields must be non-empty strings")
+            object.__setattr__(self, "attestation", MappingProxyType(attestation))
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {
+            "observation_id": self.observation_id,
+            "domain": self.domain,
+            "outcome": self.outcome,
+            "confidence": float(self.confidence),
+            "summary": self.summary,
+            "evidence_ref": self.evidence_ref,
+            "verified": self.verified,
+            "created_at": self.created_at,
+            "attestation": dict(self.attestation) if self.attestation is not None else None,
+        }
+
+
+class ObservationAttestor:
+    """HMAC-based reference attestor for independently supplied observations.
+
+    In production the evaluator must live in a separate authenticated trust
+    domain. A secret held by this same process is not a security boundary.
+    """
+
+    def __init__(self, evaluator_id: str, key_id: str, secret: bytes) -> None:
+        if not isinstance(evaluator_id, str) or not evaluator_id.strip():
+            raise ValueError("evaluator_id is required")
+        if not isinstance(key_id, str) or not key_id.strip():
+            raise ValueError("key_id is required")
+        if not isinstance(secret, (bytes, bytearray)) or len(secret) < 32:
+            raise ValueError("attestation secret must contain at least 32 bytes")
+        self.evaluator_id = evaluator_id
+        self.key_id = key_id
+        self._secret = bytes(secret)
+
+    @property
+    def verification_key(self) -> bytes:
+        """Return the shared verification secret for local reference wiring."""
+        return self._secret
+
+    @staticmethod
+    def payload_digest(observation: SelfObservation) -> str:
+        payload = {
+            "observation_id": observation.observation_id,
+            "domain": observation.domain,
+            "outcome": observation.outcome,
+            "confidence": float(observation.confidence),
+            "summary": observation.summary,
+            "evidence_ref": observation.evidence_ref,
+            "created_at": observation.created_at,
+        }
+        encoded = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def attest(self, observation: SelfObservation) -> dict[str, str]:
+        if not isinstance(observation, SelfObservation):
+            raise ValueError("observation must be a SelfObservation")
+        digest = self.payload_digest(observation)
+        message = f"{self.evaluator_id}:{self.key_id}:{digest}".encode("utf-8")
+        signature = hmac.new(self._secret, message, hashlib.sha256).hexdigest()
+        return {
+            "evaluator_id": self.evaluator_id,
+            "key_id": self.key_id,
+            "payload_digest": digest,
+            "signature": signature,
+        }
 
 
 @dataclass(frozen=True)
@@ -224,6 +302,7 @@ class SelfModel:
                 evidence_ref=item["evidence_ref"],
                 verified=item.get("verified", False),
                 created_at=item.get("created_at", _now()),
+                attestation=item.get("attestation"),
             )
             for item in value.get("observations", ())
         )
@@ -298,6 +377,37 @@ class LearningGoal:
 
 class SelfFormationEngine:
     """Forms a provisional self-model and proposes bounded learning goals."""
+
+    def __init__(self, verification_keys: Mapping[str, bytes] | None = None) -> None:
+        self._verification_keys: dict[str, bytes] = {}
+        for key_id, secret in (verification_keys or {}).items():
+            self.register_verification_key(key_id, secret)
+
+    def register_verification_key(self, key_id: str, secret: bytes) -> None:
+        if not isinstance(key_id, str) or not key_id.strip():
+            raise ValueError("key_id is required")
+        if not isinstance(secret, (bytes, bytearray)) or len(secret) < 32:
+            raise ValueError("verification secret must contain at least 32 bytes")
+        self._verification_keys[key_id] = bytes(secret)
+
+    def _is_verified(self, observation: SelfObservation) -> bool:
+        attestation = observation.attestation
+        if not observation.verified or not isinstance(attestation, Mapping):
+            return False
+        evaluator_id = attestation.get("evaluator_id")
+        key_id = attestation.get("key_id")
+        digest = attestation.get("payload_digest")
+        signature = attestation.get("signature")
+        if not all(isinstance(item, str) and item.strip() for item in (
+            evaluator_id, key_id, digest, signature
+        )):
+            return False
+        secret = self._verification_keys.get(key_id)
+        if secret is None or digest != ObservationAttestor.payload_digest(observation):
+            return False
+        message = f"{evaluator_id}:{key_id}:{digest}".encode("utf-8")
+        expected = hmac.new(secret, message, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature)
 
     DEFAULT_AVAILABILITY = {
         "language_communication": "available",
@@ -399,7 +509,7 @@ class SelfFormationEngine:
             )
             alpha, beta = float(current.alpha), float(current.beta)
             verified_count = current.verified_observations
-            if observation.verified and observation.outcome != "unknown":
+            if self._is_verified(observation) and observation.outcome != "unknown":
                 weight = observation.confidence
                 if observation.outcome == "success":
                     alpha += weight
@@ -448,7 +558,7 @@ class SelfFormationEngine:
         uncertainty = sum(item.uncertainty for item in eligible) / len(eligible)
         verified = [
             item for item in model.observations
-            if item.verified and item.outcome != "unknown"
+            if self._is_verified(item) and item.outcome != "unknown"
         ]
         reliability_repair = (
             sum(item.outcome == "failure" for item in verified) / len(verified)
