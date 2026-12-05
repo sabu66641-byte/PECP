@@ -1,0 +1,155 @@
+# PECP Engineering Audit — 2026-12-06
+
+## Scope and status
+
+This audit covers the v0.2 reference implementation on
+`hardening/retrieval-and-governance`. The latest recorded GitHub Actions run
+is commit `40fdc6c9f01580b862fb1f787d5f4bb0179a90a1`, with **44 tests passing
+on Python 3.11**.
+
+This is a bounded verification result. It is not proof of zero defects, semantic
+correctness, production readiness, distributed fault tolerance, or artificial
+consciousness.
+
+## Mission invariants retained
+
+PECP's primary objective remains governed continuous adaptation:
+
+1. P.A.E.M. generates candidate knowledge, hypotheses, and improvements.
+2. P.U.C.M. independently evaluates candidates against mission and risk rules.
+3. The integration loop persists only approved knowledge as trusted memory.
+4. Operational history and development observations may inform later proposals,
+   but do not acquire policy authority or become trusted facts merely by being stored.
+
+PECP-AL / artificial-life questions remain development-adjacent research and do
+not replace the primary protocol objective.
+
+## Defects addressed in this audit
+
+- Fixed the `:memory:` SQLite adapter so independent operation connections
+  share the same in-memory database.
+- Migrated task-run history from `task_id` primary-key semantics to distinct
+  `run_id` identities, preserving old history and allowing repeated task IDs.
+- Added idempotency checks that reject reuse of proposal/run/experience IDs with
+  conflicting payloads.
+- Bound a stored candidate's exact payload to the decision that is committed.
+- Added validation for governance status/boolean consistency and finite score
+  metrics.
+- Normalized direct-constructor risk tags to prevent casing/whitespace bypasses.
+- Routed explicit `low_confidence` tags to human review rather than automatic
+  promotion.
+- Added bounded, append-only development experience records with source refs,
+  outcomes, lessons, and explicit untrusted status.
+- Passed trusted knowledge, execution history, and development experiences to
+  emergence workers as separate context channels.
+- Stored mission identity and per-proposal decisions in execution history.
+- Expanded retrieval to search titles and safely escape SQL LIKE wildcards.
+- Made malformed evidence URLs fail closed rather than crash evaluation.
+- Hardened task/mission/agent/execution-bound validation.
+- Added validation for benchmark inputs, finite durations, Wilson interval
+  parameters, and duplicate observation IDs.
+- Restricted automatic provider POST retries to explicit 425/429 responses;
+  ambiguous transport/parser failures are not replayed automatically.
+- Fixed Gemini multi-fragment text joining and added regression coverage.
+- Enabled CI on `hardening/**` and `feat/**` branches.
+
+The CI suite found one real contract mismatch during this work: the history API
+stored the task objective but did not return it as a top-level field. The
+regression test failed, the response was corrected, and the next run passed.
+
+## Production-blocking work still open
+
+### P0 — Trust and authority boundaries
+
+- P.A.E.M. and P.U.C.M. are code-level layers in one process, not separately
+  authenticated security domains.
+- Agent identity is a non-empty string, not a cryptographically authenticated
+  service identity.
+- The SQLite store does not enforce separate database credentials/roles for
+  proposers, governance, reviewers, and integration.
+- `PENDING_REVIEW` can be recorded, but there is no signed, authenticated
+  reviewer workflow to approve, reject, expire, and audit a pending item.
+- A store caller can construct a syntactically valid decision object. The
+  reference store does not cryptographically prove that the decision originated
+  from the authorized GovernanceKernel process.
+
+### P0 — Evidence quality and semantic verification
+
+- HTTPS validation and a source-host allowlist validate URL shape and domain
+  membership. They do not fetch the referenced source, verify that an excerpt
+  exists, establish publication time, or prove that the cited material supports
+  the generated claim.
+- The current relevance, novelty, and completeness scores are lexical heuristics.
+  They are not estimates of factual truth, semantic contradiction, or alignment.
+- Risk tags are model-supplied hints. A candidate can omit a tag; absence of a
+  risk tag is not proof of low risk.
+- Independent claim extraction, source retrieval, contradiction checking,
+  freshness checks, and domain-specific validation are still required before
+  broad automatic promotion is appropriate.
+
+### P0 — Crash consistency and recovery
+
+- Candidate decisions are committed one by one. A process failure in the middle
+  of a task can leave a partially processed run.
+- `run_id` makes history records unique; it does not yet provide end-to-end
+  exactly-once task execution or replay/resume semantics.
+- The in-process `serve` queue is not a durable broker. A worker/process crash
+  can lose queued work unless an external durable queue and acknowledgements
+  are added.
+- Rollback, dead-letter handling, durable leases, and recovery drills remain
+  production requirements.
+
+### P1 — Runtime and provider reliability
+
+- SQLite is a single-node reference adapter, not a multi-replica authoritative
+  store.
+- There is no global per-provider rate limiter or shared concurrency budget
+  across independently invoked runtime instances.
+- Cancelling an async caller cannot forcibly terminate an already running
+  `urllib` worker thread; its socket timeout bounds the underlying request.
+- The provider adapters have contract tests but no authenticated live-provider
+  integration tests in this repository's CI.
+- No dependency vulnerability scan, static type check, or multi-Python-version
+  test matrix is currently required by CI.
+
+### P1 — Memory lifecycle and provenance
+
+- Trusted memory has no complete production-grade supersession/revocation
+  workflow in the SQLite reference adapter.
+- Duplicate-content handling is intentionally constrained by a unique content
+  hash, but the provenance/alias behavior for multiple independently reviewed
+  sources supporting the same content needs a defined lifecycle model.
+- The local hash chain is tamper-evident against ordinary edits; it has no
+  external signed checkpoint, so an attacker able to rewrite the whole database
+  can recompute the chain.
+
+## Development experience semantics
+
+The version-controlled `docs/development-memory.jsonl` journal is imported by
+the reference demo into the SQLite development-experience table. Its records
+are retrieved only as `untrusted_development_observation` context for P.A.E.M.
+
+This is a repeatable memory and reflection path, not intrinsic motivation,
+subjective desire, autonomous task selection, or continuous ingestion of every
+external development conversation. Future work sessions must be recorded in
+the journal or captured through a future explicit integration. Any resulting
+knowledge proposal must still pass P.U.C.M.
+
+## Next recommended implementation sequence
+
+1. Formalize signed human review and authenticated service identities.
+2. Build a source-verification pipeline with SSRF-safe retrieval, freshness,
+   excerpt matching, contradiction checks, and independent evaluators.
+3. Introduce durable run state, transactional checkpoints, replay/resume, and
+   failure recovery.
+4. Move authoritative state to PostgreSQL and task delivery to a durable broker
+   for multi-worker deployments.
+5. Add provider-wide concurrency/rate budgets, request correlation, timeout
+   accounting, and live-provider contract tests.
+6. Add static analysis, dependency security scanning, coverage reporting, and
+   Python 3.11+ compatibility matrix.
+7. Define memory supersession, revocation, deduplication, and externally anchored
+   audit checkpoints.
+
+No item above should be marked complete based only on a design document; each
+requires implementation, regression tests, operational evidence, and review.
