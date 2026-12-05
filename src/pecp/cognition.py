@@ -332,11 +332,11 @@ class ConsciousnessIndicatorEvidence:
             raise ValueError("indicator is not part of the selected theory map")
         if self.status not in {"observed", "not_observed", "unknown"}:
             raise ValueError("status must be observed, not_observed, or unknown")
+        if any(not isinstance(value, str) for value in (self.evidence_ref, self.method, self.limitations)):
+            raise ValueError("evidence fields must be strings")
         if self.status != "unknown":
             if not self.evidence_ref.strip() or not self.method.strip() or not self.limitations.strip():
                 raise ValueError("non-unknown evidence requires a reference, method, and limitations")
-        if any(not isinstance(value, str) for value in (self.evidence_ref, self.method, self.limitations)):
-            raise ValueError("evidence fields must be strings")
 
 
 class ConsciousnessResearchMap:
