@@ -90,6 +90,8 @@ class CapabilityEstimate:
     @property
     def uncertainty(self) -> float:
         total = self.alpha + self.beta
+        if not math.isfinite(total):
+            raise ValueError("alpha + beta must remain finite")
         variance = (self.alpha * self.beta) / (total * total * (total + 1.0))
         return min(1.0, math.sqrt(variance) * 2.0)
 
@@ -115,7 +117,7 @@ class SelfObservation:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} is required")
-        if self.outcome not in {"success", "partial", "failure", "unknown"}:
+        if not isinstance(self.outcome, str) or self.outcome not in {"success", "partial", "failure", "unknown"}:
             raise ValueError("outcome must be success, partial, failure, or unknown")
         _bounded_number(self.confidence, "confidence")
         if self.confidence == 0:
@@ -143,7 +145,11 @@ class SelfModel:
     def __post_init__(self) -> None:
         if isinstance(self.generation, bool) or not isinstance(self.generation, int) or self.generation < 0:
             raise ValueError("generation must be a non-negative integer")
-        if self.schema_version != 1:
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version != 1
+        ):
             raise ValueError("unsupported self-model schema version")
         capabilities = tuple(self.capabilities)
         observations = tuple(self.observations)
@@ -279,7 +285,10 @@ class LearningGoal:
             raise ValueError("max_runtime_seconds must be between 1 and 900")
         if self.status != "proposed" or self.requires_governance is not True or self.execution_authorized is not False:
             raise ValueError("self-generated goals must remain proposed and unauthorized")
-        object.__setattr__(self, "source_observation_ids", tuple(self.source_observation_ids))
+        observation_ids = tuple(self.source_observation_ids)
+        if any(not isinstance(value, str) or not value.strip() for value in observation_ids):
+            raise ValueError("source_observation_ids must contain non-empty strings")
+        object.__setattr__(self, "source_observation_ids", observation_ids)
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
