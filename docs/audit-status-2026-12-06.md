@@ -236,6 +236,7 @@ This section supersedes the earlier v0.3 list of unimplemented cognitive subsyst
 `research/complete-cognitive-systems-v1`, with persistence, integration, and regression tests:
 
 - **Four memory classes:** SQLite-backed episodic, semantic, procedural, and prospective memory. Semantic contradictions remain candidates until promoted; supersession/revocation are retained for audit. Procedural skills use a closed, side-effect-free instruction set and require approval. Prospective intentions require approval before they appear as due actions.
+  Repeated successful episodic traces can now be generalized into a candidate procedural skill when every source carries the same validated `skill_steps` DSL; divergent and failed traces are rejected.
 - **Persistent metacognition:** probability forecasts and externally evaluated outcomes survive restart; reports calculate Brier score and expected calibration error.
 - **Causal/world model:** a declared DAG, randomized intervention observations, linear structural equations, counterfactual prediction, holdout evaluation, and save/reload. Observational correlation alone is not considered causal evidence.
 - **Social cognition:** observed statements/actions/commitments are separate from uncertain belief hypotheses; inferred beliefs carry supporting and contradicting observation IDs, confidence, and alternatives. Identity requires external verification evidence.
@@ -245,8 +246,8 @@ This section supersedes the earlier v0.3 list of unimplemented cognitive subsyst
 - **Consciousness research:** the preregistered Counterfactual Self-Continuity (CSC) working hypothesis, paired architecture interventions, ablation controls, effect estimates, explicit falsifiers, and persistent experiment reports.
 - **Integrated facade:** `PECPIntelligenceRuntime` composes the above capabilities. The `PECPRuntime` hook can persist task episodes and generate self-learning task proposals without self-authorizing them.
 
-Branch-head CI run [47579031155](https://github.com/sabu66641-byte/PECP/actions/runs/47579031155) passed **83 tests in 1.62 seconds on Python 3.11**, head
-`bba46faeb50aaceff4417d7d089408dcc031cf6b`.
+Branch-head CI run [47579224925](https://github.com/sabu66641-byte/PECP/actions/runs/47579224925) passed **85 tests in 0.99 seconds on Python 3.11**, head
+`d7a99add083de23e51b2a985db436fe563be1558`. The suite includes induction of procedural skills from repeated successful traces and rejection of inconsistent or unsuccessful traces.
 
 ### Limits that remain explicit
 
