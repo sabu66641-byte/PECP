@@ -43,7 +43,7 @@ def test_semantic_memory_requires_review_for_conflicts_and_supersedes(tmp_path):
     with pytest.raises(ValueError,match="only a candidate"):
         store.promote_semantic_fact("f1",authorization_ref="review:1")
     store.promote_semantic_fact("f2",authorization_ref="review:2")
-    facts=store.query_semantic_facts("PECP","status",include_candidates=True)
+    facts=store.query_semantic_facts("PECP","status",include_candidates=True,include_history=True)
     by_id={x["fact_id"]:x for x in facts}
     assert by_id["f1"]["status"]=="superseded"
     assert by_id["f2"]["status"]=="active"
