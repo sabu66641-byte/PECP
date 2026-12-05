@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import asdict
 from contextlib import closing
@@ -210,7 +211,7 @@ class SQLiteEventStore:
 
     def _retrieve_sync(self, query: str, limit: int) -> list[dict[str, Any]]:
         with closing(self._connect()) as connection:
-            words = [w for w in query.casefold().split() if len(w) > 2][:8]
+            words = re.findall(r"[a-zA-Z0-9_-]{3,}|[\\u3040-\\u30ff\\u3400-\\u9fff]{2,}", query.casefold())[:8]
             if words:
                 where = " OR ".join("content LIKE ?" for _ in words)
                 params = [f"%{word}%" for word in words]
