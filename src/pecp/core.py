@@ -55,7 +55,7 @@ class TaskSpec:
             or not isinstance(self.objective, str) or not self.objective.strip()
         ):
             raise ValueError("task_id and objective are required")
-        if self.risk_tier not in {"low", "medium", "high", "critical"}:
+        if not isinstance(self.risk_tier, str) or self.risk_tier not in {"low", "medium", "high", "critical"}:
             raise ValueError("risk_tier must be low, medium, high, or critical")
         if (
             isinstance(self.iteration, bool) or not isinstance(self.iteration, int)
