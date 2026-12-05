@@ -16,6 +16,7 @@ from dataclasses import asdict
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from .core import GovernanceDecision, Proposal, utc_now
 
@@ -23,21 +24,33 @@ from .core import GovernanceDecision, Proposal, utc_now
 class SQLiteEventStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
-        if self.database_path != ":memory:":
+        self._is_memory = self.database_path == ":memory:"
+        self._connect_target = (
+            f"file:pecp-{uuid4().hex}?mode=memory&cache=shared"
+            if self._is_memory else self.database_path
+        )
+        # A keeper connection keeps a shared in-memory database alive while
+        # per-operation connections are opened in worker threads.
+        self._memory_keeper = (
+            sqlite3.connect(self._connect_target, uri=True)
+            if self._is_memory else None
+        )
+        if not self._is_memory:
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialized = False
         self._initialize_lock = asyncio.Lock()
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(
-            self.database_path,
+            self._connect_target,
+            uri=self._is_memory,
             timeout=15.0,
             isolation_level=None,
         )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
         connection.execute("PRAGMA busy_timeout=15000")
-        if self.database_path != ":memory:":
+        if not self._is_memory:
             if not self._initialized:
                 connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=FULL")
@@ -103,13 +116,19 @@ class SQLiteEventStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_memory_task ON memory_items(task_id, created_at);
 
-                CREATE TABLE IF NOT EXISTS task_runs (
-                    task_id TEXT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS development_experiences (
+                    experience_id TEXT PRIMARY KEY,
+                    workstream TEXT NOT NULL,
                     objective TEXT NOT NULL,
-                    report_json TEXT NOT NULL,
+                    observations_json TEXT NOT NULL,
+                    actions_json TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    lesson TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
-                CREATE INDEX IF NOT EXISTS idx_task_runs_created ON task_runs(created_at);
+                CREATE INDEX IF NOT EXISTS idx_development_experiences_created
+                    ON development_experiences(created_at);
 
                 CREATE TABLE IF NOT EXISTS audit_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,6 +140,44 @@ class SQLiteEventStore:
                     created_at TEXT NOT NULL
                 );
                 """
+            )
+            # Migrate the original task_id-primary-key table to run_id identity.
+            # This preserves existing records while allowing repeated task IDs.
+            task_columns = connection.execute("PRAGMA table_info(task_runs)").fetchall()
+            column_names = {row["name"] for row in task_columns}
+            if task_columns and "run_id" not in column_names:
+                connection.execute("DROP INDEX IF EXISTS idx_task_runs_created")
+                connection.execute("ALTER TABLE task_runs RENAME TO task_runs_legacy_v1")
+                connection.execute(
+                    """CREATE TABLE task_runs (
+                        run_id TEXT PRIMARY KEY,
+                        task_id TEXT NOT NULL,
+                        objective TEXT NOT NULL,
+                        report_json TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )"""
+                )
+                connection.execute(
+                    """INSERT INTO task_runs(run_id, task_id, objective, report_json, created_at)
+                       SELECT 'legacy-' || task_id, task_id, objective, report_json, created_at
+                       FROM task_runs_legacy_v1"""
+                )
+                connection.execute("DROP TABLE task_runs_legacy_v1")
+            elif not task_columns:
+                connection.execute(
+                    """CREATE TABLE task_runs (
+                        run_id TEXT PRIMARY KEY,
+                        task_id TEXT NOT NULL,
+                        objective TEXT NOT NULL,
+                        report_json TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )"""
+                )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_runs_created ON task_runs(created_at)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_runs_task_created ON task_runs(task_id, created_at)"
             )
         self._initialized = True
 
@@ -135,6 +192,7 @@ class SQLiteEventStore:
         payload = asdict(proposal)
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            payload_json = self._json(payload)
             inserted = connection.execute(
                 """INSERT OR IGNORE INTO proposals
                    (proposal_id, task_id, agent_id, payload_json, status, created_at, updated_at)
@@ -143,12 +201,20 @@ class SQLiteEventStore:
                     proposal.proposal_id,
                     proposal.task_id,
                     proposal.agent_id,
-                    self._json(payload),
+                    payload_json,
                     proposal.created_at,
                     proposal.created_at,
                 ),
             ).rowcount
-            if inserted:
+            if not inserted:
+                existing = connection.execute(
+                    "SELECT payload_json FROM proposals WHERE proposal_id=?",
+                    (proposal.proposal_id,),
+                ).fetchone()
+                if existing is None or existing["payload_json"] != payload_json:
+                    connection.rollback()
+                    raise ValueError("proposal_id already exists with different content")
+            else:
                 self._append_audit(
                     connection, "proposal.created", proposal.proposal_id,
                     {"task_id": proposal.task_id, "agent_id": proposal.agent_id},
@@ -164,7 +230,7 @@ class SQLiteEventStore:
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT status FROM proposals WHERE proposal_id=?",
+                "SELECT status, payload_json FROM proposals WHERE proposal_id=?",
                 (proposal.proposal_id,),
             ).fetchone()
             if row is None:
@@ -173,6 +239,9 @@ class SQLiteEventStore:
             if row["status"] != "candidate":
                 connection.rollback()
                 raise RuntimeError("proposal has already left candidate state")
+            if row["payload_json"] != self._json(asdict(proposal)):
+                connection.rollback()
+                raise ValueError("decision proposal does not match the stored candidate")
 
             connection.execute(
                 "UPDATE proposals SET status=?, decision_json=?, updated_at=? WHERE proposal_id=?",
@@ -213,8 +282,15 @@ class SQLiteEventStore:
         with closing(self._connect()) as connection:
             words = re.findall(r"[a-zA-Z0-9_-]{3,}|[\u3040-\u30ff\u3400-\u9fff]{2,}", query.casefold())[:8]
             if words:
-                where = " OR ".join("content LIKE ?" for _ in words)
-                params = [f"%{word}%" for word in words]
+                where = " OR ".join(
+                    "(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')"
+                    for _ in words
+                )
+                params: list[str] = []
+                for word in words:
+                    escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                    pattern = f"%{escaped}%"
+                    params.extend((pattern, pattern))
                 rows = connection.execute(
                     f"""SELECT item_id, task_id, title, content, evidence_json, score, created_at
                         FROM memory_items WHERE {where}
@@ -246,29 +322,57 @@ class SQLiteEventStore:
         await self.initialize()
         return await asyncio.to_thread(self._retrieve_sync, query, limit)
 
-    def _record_run_sync(self, task: dict[str, Any], report: dict[str, Any]) -> None:
+    def _record_run_sync(
+        self, run_id: str, task: dict[str, Any], report: dict[str, Any]
+    ) -> None:
+        report_json = self._json(report)
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            inserted = connection.execute(
-                """INSERT OR IGNORE INTO task_runs(task_id, objective, report_json, created_at)
-                   VALUES (?, ?, ?, ?)""",
-                (task["task_id"], task["objective"], self._json(report), utc_now()),
-            ).rowcount
-            if inserted:
-                self._append_audit(
-                    connection, "task.completed", task["task_id"],
-                    {"objective": task["objective"], "report": report},
-                )
+            existing = connection.execute(
+                "SELECT task_id, objective, report_json FROM task_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if existing is not None:
+                if (
+                    existing["task_id"] != task["task_id"]
+                    or existing["objective"] != task["objective"]
+                    or existing["report_json"] != report_json
+                ):
+                    connection.rollback()
+                    raise ValueError("run_id already exists with different task or report data")
+                connection.commit()
+                return
+            connection.execute(
+                """INSERT INTO task_runs(run_id, task_id, objective, report_json, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (run_id, task["task_id"], task["objective"], report_json, utc_now()),
+            )
+            self._append_audit(
+                connection, "task.completed", run_id,
+                {"task_id": task["task_id"], "objective": task["objective"], "report": report},
+            )
             connection.commit()
 
-    async def record_run(self, task: dict[str, Any], report: dict[str, Any]) -> None:
+    async def record_run(
+        self, task: dict[str, Any], report: dict[str, Any], *, run_id: str | None = None
+    ) -> str:
+        if not isinstance(task, dict) or not isinstance(report, dict):
+            raise ValueError("task and report must be objects")
+        if not isinstance(task.get("task_id"), str) or not task["task_id"].strip():
+            raise ValueError("task.task_id is required")
+        if not isinstance(task.get("objective"), str) or not task["objective"].strip():
+            raise ValueError("task.objective is required")
+        resolved_run_id = run_id or str(uuid4())
+        if not isinstance(resolved_run_id, str) or not resolved_run_id.strip():
+            raise ValueError("run_id must be a non-empty string")
         await self.initialize()
-        await asyncio.to_thread(self._record_run_sync, task, report)
+        await asyncio.to_thread(self._record_run_sync, resolved_run_id, task, report)
+        return resolved_run_id
 
     def _recent_history_sync(self, limit: int) -> list[dict[str, Any]]:
         with closing(self._connect()) as connection:
             rows = connection.execute(
-                """SELECT task_id, objective, report_json, created_at
+                """SELECT run_id, task_id, objective, report_json, created_at
                    FROM task_runs ORDER BY created_at DESC LIMIT ?""",
                 (limit,),
             ).fetchall()
@@ -277,11 +381,13 @@ class SQLiteEventStore:
             report = json.loads(row["report_json"])
             history.append({
                 "content": (
-                    f"Prior PECP execution task={row['task_id']} objective={row['objective']} "
-                    f"approved={report.get('approved', 0)} rejected={report.get('rejected', 0)} "
+                    f"Prior PECP execution run={row['run_id']} task={row['task_id']} "
+                    f"objective={row['objective']} approved={report.get('approved', 0)} "
+                    f"rejected={report.get('rejected', 0)} "
                     f"pending_review={report.get('pending_review', 0)} "
                     f"agent_failures={len(report.get('failures', []))}"
                 ),
+                "run_id": row["run_id"],
                 "task_id": row["task_id"],
                 "created_at": row["created_at"],
                 "report": report,
@@ -294,6 +400,184 @@ class SQLiteEventStore:
         await self.initialize()
         return await asyncio.to_thread(self._recent_history_sync, limit)
 
+    def _record_development_experience_sync(self, record: dict[str, Any]) -> None:
+        payload = {
+            "workstream": record["workstream"],
+            "objective": record["objective"],
+            "observations": record["observations"],
+            "actions": record["actions"],
+            "outcome": record["outcome"],
+            "lesson": record["lesson"],
+            "source_ref": record["source_ref"],
+        }
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                """SELECT workstream, objective, observations_json, actions_json,
+                          outcome, lesson, source_ref
+                   FROM development_experiences WHERE experience_id=?""",
+                (record["experience_id"],),
+            ).fetchone()
+            if existing is not None:
+                matches = (
+                    existing["workstream"] == record["workstream"]
+                    and existing["objective"] == record["objective"]
+                    and existing["observations_json"] == self._json(record["observations"])
+                    and existing["actions_json"] == self._json(record["actions"])
+                    and existing["outcome"] == record["outcome"]
+                    and existing["lesson"] == record["lesson"]
+                    and existing["source_ref"] == record["source_ref"]
+                )
+                if not matches:
+                    connection.rollback()
+                    raise ValueError("experience_id already exists with different content")
+                connection.commit()
+                return
+            connection.execute(
+                """INSERT INTO development_experiences
+                   (experience_id, workstream, objective, observations_json, actions_json,
+                    outcome, lesson, source_ref, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    record["experience_id"], record["workstream"], record["objective"],
+                    self._json(record["observations"]), self._json(record["actions"]),
+                    record["outcome"], record["lesson"], record["source_ref"], utc_now(),
+                ),
+            )
+            self._append_audit(
+                connection,
+                "development.experience_recorded",
+                record["experience_id"],
+                {
+                    "workstream": record["workstream"],
+                    "source_ref": record["source_ref"],
+                    "lesson_sha256": hashlib.sha256(record["lesson"].encode("utf-8")).hexdigest(),
+                    "trust_state": "unverified_observation",
+                },
+            )
+            connection.commit()
+
+    async def record_development_experience(
+        self,
+        *,
+        experience_id: str,
+        workstream: str,
+        objective: str,
+        observations: list[str],
+        actions: list[str],
+        outcome: str,
+        lesson: str,
+        source_ref: str,
+    ) -> str:
+        text_fields = {
+            "experience_id": experience_id,
+            "workstream": workstream,
+            "objective": objective,
+            "outcome": outcome,
+            "lesson": lesson,
+            "source_ref": source_ref,
+        }
+        if any(not isinstance(value, str) or not value.strip() for value in text_fields.values()):
+            raise ValueError("development experience text fields must be non-empty strings")
+        if any(len(text_fields[key]) > 4000 for key in ("objective", "outcome", "lesson")):
+            raise ValueError("development experience text field exceeds 4000 characters")
+        if len(text_fields["source_ref"]) > 2000 or len(text_fields["workstream"]) > 200:
+            raise ValueError("development experience metadata is too long")
+        for name, values in (("observations", observations), ("actions", actions)):
+            if not isinstance(values, list) or len(values) > 30:
+                raise ValueError(f"{name} must be a list containing at most 30 strings")
+            if any(not isinstance(value, str) or not value.strip() or len(value) > 2000 for value in values):
+                raise ValueError(f"{name} entries must be non-empty strings of at most 2000 characters")
+        record = {
+            **text_fields,
+            "observations": list(observations),
+            "actions": list(actions),
+        }
+        await self.initialize()
+        await asyncio.to_thread(self._record_development_experience_sync, record)
+        return experience_id
+
+    def _retrieve_development_experiences_sync(
+        self, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        with closing(self._connect()) as connection:
+            words = re.findall(
+                r"[a-zA-Z0-9_-]{3,}|[\\u3040-\\u30ff\\u3400-\\u9fff]{2,}",
+                query.casefold(),
+            )[:8]
+            if words:
+                where = " OR ".join(
+                    "(workstream LIKE ? OR objective LIKE ? OR outcome LIKE ? OR lesson LIKE ?)"
+                    for _ in words
+                )
+                params: list[str] = []
+                for word in words:
+                    pattern = f"%{word}%"
+                    params.extend((pattern, pattern, pattern, pattern))
+                rows = connection.execute(
+                    f"""SELECT experience_id, workstream, objective, observations_json,
+                               actions_json, outcome, lesson, source_ref, created_at
+                        FROM development_experiences WHERE {where}
+                        ORDER BY created_at DESC LIMIT ?""",
+                    (*params, limit),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT experience_id, workstream, objective, observations_json,
+                              actions_json, outcome, lesson, source_ref, created_at
+                       FROM development_experiences ORDER BY created_at DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+        return [
+            {
+                "context_type": "untrusted_development_observation",
+                "trusted": False,
+                "experience_id": row["experience_id"],
+                "workstream": row["workstream"],
+                "objective": row["objective"],
+                "observations": json.loads(row["observations_json"]),
+                "actions": json.loads(row["actions_json"]),
+                "outcome": row["outcome"],
+                "lesson": row["lesson"],
+                "source_ref": row["source_ref"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    async def retrieve_development_experiences(
+        self, query: str = "", limit: int = 5
+    ) -> list[dict[str, Any]]:
+        if not isinstance(query, str):
+            raise ValueError("query must be a string")
+        if not 1 <= limit <= 20:
+            raise ValueError("development experience limit must be between 1 and 20")
+        await self.initialize()
+        return await asyncio.to_thread(self._retrieve_development_experiences_sync, query, limit)
+
+    async def import_development_journal(self, path: str | Path) -> int:
+        journal_path = Path(path)
+        if not journal_path.is_file():
+            return 0
+        lines = await asyncio.to_thread(
+            lambda: journal_path.read_text(encoding="utf-8").splitlines()
+        )
+        imported = 0
+        for line_number, line in enumerate(lines, start=1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    f"invalid development journal JSON on line {line_number}"
+                ) from error
+            if not isinstance(record, dict):
+                raise ValueError(f"development journal line {line_number} must be an object")
+            await self.record_development_experience(**record)
+            imported += 1
+        return imported
+
     def _verify_audit_sync(self) -> tuple[bool, int]:
         with closing(self._connect()) as connection:
             rows = connection.execute(
@@ -304,7 +588,10 @@ class SQLiteEventStore:
         for row in rows:
             if row["previous_hash"] != previous_hash:
                 return False, len(rows)
-            payload = json.loads(row["payload_json"])
+            try:
+                payload = json.loads(row["payload_json"])
+            except (TypeError, json.JSONDecodeError):
+                return False, len(rows)
             hash_input = self._json(
                 {
                     "previous_hash": previous_hash,
