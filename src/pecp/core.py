@@ -57,13 +57,21 @@ class TaskSpec:
             raise ValueError("task_id and objective are required")
         if self.risk_tier not in {"low", "medium", "high", "critical"}:
             raise ValueError("risk_tier must be low, medium, high, or critical")
-        if self.iteration < 0 or self.max_iterations < 1:
-            raise ValueError("invalid iteration bounds")
+        if (
+            isinstance(self.iteration, bool) or not isinstance(self.iteration, int)
+            or isinstance(self.max_iterations, bool) or not isinstance(self.max_iterations, int)
+            or self.iteration < 0 or self.max_iterations < 1
+        ):
+            raise ValueError("iteration and max_iterations must be valid integers")
         if self.iteration >= self.max_iterations:
             raise ValueError("iteration must be less than max_iterations")
-        if any(not isinstance(item, str) for item in self.success_criteria):
-            raise ValueError("success_criteria must contain strings")
-        object.__setattr__(self, "success_criteria", tuple(self.success_criteria))
+        if not isinstance(self.success_criteria, (tuple, list)):
+            raise ValueError("success_criteria must be a list or tuple of strings")
+        if any(not isinstance(item, str) or not item.strip() for item in self.success_criteria):
+            raise ValueError("success_criteria must contain non-empty strings")
+        object.__setattr__(
+            self, "success_criteria", tuple(item.strip() for item in self.success_criteria)
+        )
 
 
 @dataclass(frozen=True)
@@ -212,22 +220,48 @@ class MissionContract:
     )
 
     def __post_init__(self) -> None:
-        if not self.mission_id.strip():
+        if not isinstance(self.mission_id, str) or not self.mission_id.strip():
             raise ValueError("mission_id is required")
+        integer_limits = (
+            self.max_candidates_per_task,
+            self.max_content_chars,
+            self.max_evidence_items,
+            self.max_iteration,
+        )
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in integer_limits):
+            raise ValueError("contract resource limits must be integers")
         if self.max_candidates_per_task < 1 or self.max_content_chars < 128:
             raise ValueError("invalid contract limits")
         if self.max_evidence_items < 1 or self.max_iteration < 0:
             raise ValueError("invalid evidence or iteration limits")
+        if not isinstance(self.minimum_score, Mapping):
+            raise ValueError("minimum_score must be a mapping")
         if set(self.minimum_score) != {"low", "medium", "high", "critical"}:
             raise ValueError("minimum_score must define all risk tiers")
-        if any(not 0.0 <= score <= 1.0 for score in self.minimum_score.values()):
-            raise ValueError("score thresholds must be between 0 and 1")
+        if any(
+            isinstance(score, bool) or not isinstance(score, (int, float))
+            or not math.isfinite(score) or not 0.0 <= score <= 1.0
+            for score in self.minimum_score.values()
+        ):
+            raise ValueError("score thresholds must be finite numbers between 0 and 1")
+        if isinstance(self.allowed_source_hosts, str) or not isinstance(
+            self.allowed_source_hosts, (set, frozenset, tuple, list)
+        ):
+            raise ValueError("allowed_source_hosts must be a collection of host strings")
+        if any(not isinstance(host, str) or not host.strip() for host in self.allowed_source_hosts):
+            raise ValueError("allowed source hosts must be non-empty strings")
+        if isinstance(self.blocked_risk_tags, str) or not isinstance(
+            self.blocked_risk_tags, (set, frozenset, tuple, list)
+        ):
+            raise ValueError("blocked_risk_tags must be a collection of strings")
+        if any(not isinstance(tag, str) or not tag.strip() for tag in self.blocked_risk_tags):
+            raise ValueError("blocked risk tags must be non-empty strings")
         object.__setattr__(self, "minimum_score", MappingProxyType(dict(self.minimum_score)))
         object.__setattr__(self, "allowed_source_hosts", frozenset(
-            host.strip().lower() for host in self.allowed_source_hosts if host.strip()
+            host.strip().lower() for host in self.allowed_source_hosts
         ))
         object.__setattr__(self, "blocked_risk_tags", frozenset(
-            tag.strip().lower() for tag in self.blocked_risk_tags if tag.strip()
+            tag.strip().lower() for tag in self.blocked_risk_tags
         ))
 
 
@@ -249,6 +283,13 @@ class GovernanceKernel:
             return 0.0
         return len(left & right) / len(left | right)
 
+    @staticmethod
+    def _safe_hostname(uri: str) -> str:
+        try:
+            return (urlparse(uri).hostname or "").lower()
+        except ValueError:
+            return ""
+
     def _score(self, task: TaskSpec, proposal: Proposal, memory: Sequence[dict[str, Any]]) -> dict[str, float]:
         task_terms = self._tokens(" ".join((task.objective, *task.success_criteria)))
         proposal_terms = self._tokens(proposal.title + " " + proposal.content)
@@ -261,7 +302,7 @@ class GovernanceKernel:
         evidence_count = min(len(proposal.evidence), self.contract.max_evidence_items)
         evidence_coverage = evidence_count / self.contract.max_evidence_items
         source_diversity = len({
-            (urlparse(item.uri).hostname or "").lower() for item in proposal.evidence
+            self._safe_hostname(item.uri) for item in proposal.evidence
         }) / max(1, evidence_count)
         completeness = min(
             1.0,
@@ -307,14 +348,16 @@ class GovernanceKernel:
             reasons.append("evidence_limit_exceeded")
 
         for item in proposal.evidence:
-            parsed = urlparse(item.uri)
             try:
+                parsed = urlparse(item.uri)
+                hostname = parsed.hostname
                 invalid_port = parsed.port is not None and not 1 <= parsed.port <= 65535
             except ValueError:
-                invalid_port = True
+                reasons.append("invalid_evidence_reference")
+                break
             if (
                 parsed.scheme != "https"
-                or not parsed.hostname
+                or not hostname
                 or parsed.username is not None
                 or parsed.password is not None
                 or invalid_port
@@ -324,7 +367,7 @@ class GovernanceKernel:
             ):
                 reasons.append("invalid_evidence_reference")
                 break
-            if parsed.hostname.lower() not in self.contract.allowed_source_hosts:
+            if hostname.lower() not in self.contract.allowed_source_hosts:
                 reasons.append("source_host_not_allowlisted")
                 break
 
@@ -394,10 +437,21 @@ class AgentConfig:
     timeout_seconds: float = 45.0
 
     def __post_init__(self) -> None:
-        if not self.agent_id.strip() or not self.role.strip():
+        if (
+            not isinstance(self.agent_id, str) or not self.agent_id.strip()
+            or not isinstance(self.role, str) or not self.role.strip()
+        ):
             raise ValueError("agent_id and role are required")
-        if self.max_output_tokens < 1 or self.timeout_seconds <= 0:
-            raise ValueError("agent output and timeout limits must be positive")
+        if (
+            isinstance(self.max_output_tokens, bool)
+            or not isinstance(self.max_output_tokens, int)
+            or self.max_output_tokens < 1
+            or isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
+            or self.timeout_seconds <= 0
+        ):
+            raise ValueError("agent output and timeout limits must be positive finite values")
 
 
 class EmergenceAgent:
@@ -458,8 +512,8 @@ class EmergenceLayer:
     """Bounded parallel proposal generation with per-agent fault isolation."""
 
     def __init__(self, agents: Sequence[EmergenceAgent], max_parallel: int = 4) -> None:
-        if not agents or max_parallel < 1:
-            raise ValueError("at least one agent and positive max_parallel are required")
+        if not agents or isinstance(max_parallel, bool) or not isinstance(max_parallel, int) or max_parallel < 1:
+            raise ValueError("at least one agent and positive integer max_parallel are required")
         agent_ids = [agent.config.agent_id for agent in agents]
         if len(agent_ids) != len(set(agent_ids)) or any(not item.strip() for item in agent_ids):
             raise ValueError("agent IDs must be non-empty and unique")
@@ -475,6 +529,8 @@ class EmergenceLayer:
         history: Sequence[dict[str, Any]] = (),
         experiences: Sequence[dict[str, Any]] = (),
     ) -> tuple[list[Proposal], list[AgentFailure]]:
+        if isinstance(max_candidates, bool) or not isinstance(max_candidates, int) or max_candidates < 1:
+            raise ValueError("max_candidates must be a positive integer")
         semaphore = asyncio.Semaphore(self.max_parallel)
         selected = self.agents[:max_candidates]
 
@@ -597,8 +653,12 @@ class PECPRuntime:
         durable broker (e.g. JetStream/Kafka) with acknowledgements and redelivery.
         This in-process runner is for local execution and controlled deployments.
         """
-        if concurrency < 1 or max_in_flight < concurrency:
-            raise ValueError("invalid concurrency bounds")
+        if (
+            isinstance(concurrency, bool) or not isinstance(concurrency, int)
+            or isinstance(max_in_flight, bool) or not isinstance(max_in_flight, int)
+            or concurrency < 1 or max_in_flight < concurrency
+        ):
+            raise ValueError("concurrency bounds must be positive integers with max_in_flight >= concurrency")
         queue: asyncio.Queue[TaskSpec | None] = asyncio.Queue(maxsize=max_in_flight)
 
         async def producer() -> None:
