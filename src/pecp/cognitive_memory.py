@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+from uuid import uuid4
 
 
 def _now() -> str:
@@ -146,12 +147,21 @@ class CognitiveMemoryStore:
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
+        self._is_memory = self.database_path == ":memory:"
+        self._connect_target = (
+            f"file:pecp-cognitive-{uuid4().hex}?mode=memory&cache=shared"
+            if self._is_memory else self.database_path
+        )
+        self._memory_keeper = (
+            sqlite3.connect(self._connect_target, uri=True, timeout=15)
+            if self._is_memory else None
+        )
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=15)
+        connection = sqlite3.connect(self._connect_target, uri=self._is_memory, timeout=15)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
         if self.database_path != ":memory:":
@@ -189,6 +199,33 @@ class CognitiveMemoryStore:
                     intention_id TEXT PRIMARY KEY, objective TEXT NOT NULL, due_at TEXT NOT NULL,
                     source_ref TEXT NOT NULL, status TEXT NOT NULL, authorization_ref TEXT NOT NULL,
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS metacognitive_forecasts(
+                    forecast_id TEXT PRIMARY KEY, domain TEXT NOT NULL, probability REAL NOT NULL,
+                    description TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS metacognitive_outcomes(
+                    forecast_id TEXT PRIMARY KEY REFERENCES metacognitive_forecasts(forecast_id),
+                    occurred INTEGER NOT NULL, evaluator_id TEXT NOT NULL,
+                    evidence_ref TEXT NOT NULL, recorded_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS social_observations(
+                    observation_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_social_agent ON social_observations(agent_id,created_at);
+                CREATE TABLE IF NOT EXISTS social_beliefs(
+                    hypothesis_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS causal_observations(
+                    model_id TEXT NOT NULL, observation_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                    PRIMARY KEY(model_id,observation_id)
+                );
+                CREATE TABLE IF NOT EXISTS consciousness_experiments(
+                    experiment_id TEXT PRIMARY KEY, hypothesis_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL, created_at TEXT NOT NULL
                 );
             """)
 
@@ -412,3 +449,143 @@ class CognitiveMemoryStore:
                 (_now(),intention_id)
             )
             if cursor.rowcount!=1: raise ValueError("approved intention not found")
+
+    def record_metacognitive_forecast(self, forecast: Mapping[str, Any]) -> None:
+        required=("forecast_id","domain","probability","event_description")
+        if not isinstance(forecast,Mapping) or any(not isinstance(forecast.get(k),str) or not forecast[k].strip() for k in required):
+            raise ValueError("invalid metacognitive forecast")
+        probability=forecast["probability"]
+        if isinstance(probability,bool) or not isinstance(probability,(int,float)) or not 0<=probability<=1:
+            raise ValueError("forecast probability must be between 0 and 1")
+        with closing(self._connect()) as db:
+            old=db.execute("SELECT * FROM metacognitive_forecasts WHERE forecast_id=?",(forecast["forecast_id"],)).fetchone()
+            value=(forecast["domain"],float(probability),forecast["event_description"])
+            if old:
+                if (old["domain"],old["probability"],old["description"])!=value:
+                    raise ValueError("forecast ID already exists with different content")
+                return
+            db.execute("INSERT INTO metacognitive_forecasts VALUES(?,?,?,?,?)",
+                       (forecast["forecast_id"],*value,_now()))
+
+    def record_metacognitive_outcome(self, outcome: Mapping[str, Any]) -> None:
+        required=("forecast_id","evaluator_id","evidence_ref")
+        if not isinstance(outcome,Mapping) or any(not isinstance(outcome.get(k),str) or not outcome[k].strip() for k in required):
+            raise ValueError("invalid metacognitive outcome")
+        if type(outcome.get("occurred")) is not bool:
+            raise ValueError("outcome occurred must be boolean")
+        with closing(self._connect()) as db:
+            forecast=db.execute("SELECT 1 FROM metacognitive_forecasts WHERE forecast_id=?",(outcome["forecast_id"],)).fetchone()
+            if forecast is None:raise ValueError("outcome must reference an existing forecast")
+            old=db.execute("SELECT * FROM metacognitive_outcomes WHERE forecast_id=?",(outcome["forecast_id"],)).fetchone()
+            value=(int(outcome["occurred"]),outcome["evaluator_id"],outcome["evidence_ref"])
+            if old:
+                if (old["occurred"],old["evaluator_id"],old["evidence_ref"])!=value:
+                    raise ValueError("metacognitive outcome is immutable")
+                return
+            db.execute("INSERT INTO metacognitive_outcomes VALUES(?,?,?,?,?)",
+                       (outcome["forecast_id"],*value,_now()))
+
+    def metacognitive_calibration_report(self, *, bins: int = 10, domain: str = "") -> dict[str, Any]:
+        if isinstance(bins,bool) or not isinstance(bins,int) or not 2<=bins<=20:
+            raise ValueError("bins must be between 2 and 20")
+        with closing(self._connect()) as db:
+            rows=db.execute("""SELECT f.probability,o.occurred FROM metacognitive_forecasts f
+                JOIN metacognitive_outcomes o USING(forecast_id) WHERE (?='' OR f.domain=?)""",
+                (domain,domain)).fetchall()
+        pairs=[(float(r["probability"]),float(r["occurred"])) for r in rows]
+        if not pairs:
+            return {"sample_count":0,"brier_score":None,"expected_calibration_error":None,
+                    "mean_forecast_probability":None,"observed_frequency":None,"bin_count":bins}
+        n=len(pairs)
+        brier=sum((p-y)**2 for p,y in pairs)/n
+        ece=0.0
+        for i in range(bins):
+            low,high=i/bins,(i+1)/bins
+            bucket=[(p,y) for p,y in pairs if low<=p<high or (i==bins-1 and p==1.0)]
+            if bucket:
+                ece+=len(bucket)/n*abs(sum(p for p,_ in bucket)/len(bucket)-sum(y for _,y in bucket)/len(bucket))
+        return {"sample_count":n,"brier_score":round(brier,8),
+                "expected_calibration_error":round(ece,8),
+                "mean_forecast_probability":round(sum(p for p,_ in pairs)/n,8),
+                "observed_frequency":round(sum(y for _,y in pairs)/n,8),"bin_count":bins}
+
+    def record_social_observation(self, observation: Mapping[str, Any]) -> None:
+        if not isinstance(observation,Mapping) or not isinstance(observation.get("observation_id"),str) or not observation["observation_id"].strip() or not isinstance(observation.get("agent_id"),str) or not observation["agent_id"].strip():
+            raise ValueError("social observation requires observation_id and agent_id")
+        payload=_json(dict(observation))
+        with closing(self._connect()) as db:
+            old=db.execute("SELECT payload_json FROM social_observations WHERE observation_id=?",(observation["observation_id"],)).fetchone()
+            if old:
+                if old["payload_json"]!=payload:raise ValueError("social observation ID conflict")
+                return
+            db.execute("INSERT INTO social_observations VALUES(?,?,?,?)",
+                       (observation["observation_id"],observation["agent_id"],payload,_now()))
+
+    def record_social_belief(self, belief: Mapping[str, Any]) -> None:
+        if not isinstance(belief,Mapping) or not isinstance(belief.get("hypothesis_id"),str) or not isinstance(belief.get("agent_id"),str):
+            raise ValueError("social belief requires hypothesis_id and agent_id")
+        payload=_json(dict(belief))
+        with closing(self._connect()) as db:
+            old=db.execute("SELECT payload_json FROM social_beliefs WHERE hypothesis_id=?",(belief["hypothesis_id"],)).fetchone()
+            if old:
+                if old["payload_json"]!=payload:raise ValueError("social belief ID conflict")
+                return
+            db.execute("INSERT INTO social_beliefs VALUES(?,?,?,?)",
+                       (belief["hypothesis_id"],belief["agent_id"],payload,_now()))
+
+    def social_record(self, agent_id: str) -> dict[str, Any]:
+        with closing(self._connect()) as db:
+            observations=db.execute("SELECT payload_json FROM social_observations WHERE agent_id=? ORDER BY created_at",(agent_id,)).fetchall()
+            beliefs=db.execute("SELECT payload_json FROM social_beliefs WHERE agent_id=? ORDER BY created_at",(agent_id,)).fetchall()
+        return {"agent_id":agent_id,
+                "observations":[json.loads(row["payload_json"]) for row in observations],
+                "inferred_beliefs":[json.loads(row["payload_json"]) for row in beliefs],
+                "inferences_are_not_observed_facts":True}
+
+    def record_causal_observation(self, model_id: str, observation: Mapping[str, Any]) -> None:
+        if not isinstance(model_id,str) or not model_id.strip() or not isinstance(observation,Mapping):
+            raise ValueError("model_id and observation mapping are required")
+        observation_id=observation.get("observation_id")
+        if not isinstance(observation_id,str) or not observation_id.strip():
+            raise ValueError("causal observation requires observation_id")
+        payload=_json(dict(observation))
+        with closing(self._connect()) as db:
+            old=db.execute("SELECT payload_json FROM causal_observations WHERE model_id=? AND observation_id=?",
+                           (model_id,observation_id)).fetchone()
+            if old:
+                if old["payload_json"]!=payload:raise ValueError("causal observation ID conflict")
+                return
+            db.execute("INSERT INTO causal_observations VALUES(?,?,?,?)",
+                       (model_id,observation_id,payload,_now()))
+
+    def causal_observations(self, model_id: str) -> list[dict[str, Any]]:
+        with closing(self._connect()) as db:
+            rows=db.execute("SELECT payload_json FROM causal_observations WHERE model_id=? ORDER BY created_at",
+                            (model_id,)).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def record_consciousness_experiment(self, report: Mapping[str, Any], *, experiment_id: str) -> None:
+        if not isinstance(experiment_id,str) or not experiment_id.strip() or not isinstance(report,Mapping):
+            raise ValueError("experiment_id and report are required")
+        hypothesis=report.get("hypothesis",{})
+        hypothesis_id=hypothesis.get("hypothesis_id") if isinstance(hypothesis,Mapping) else None
+        if not isinstance(hypothesis_id,str) or not hypothesis_id.strip():
+            raise ValueError("experiment report must identify its hypothesis")
+        payload=_json(dict(report))
+        with closing(self._connect()) as db:
+            old=db.execute("SELECT payload_json FROM consciousness_experiments WHERE experiment_id=?",
+                           (experiment_id,)).fetchone()
+            if old:
+                if old["payload_json"]!=payload:raise ValueError("experiment ID conflict")
+                return
+            db.execute("INSERT INTO consciousness_experiments VALUES(?,?,?,?)",
+                       (experiment_id,hypothesis_id,payload,_now()))
+
+    def consciousness_experiments(self, hypothesis_id: str = "", *, limit: int = 50) -> list[dict[str,Any]]:
+        if isinstance(limit,bool) or not isinstance(limit,int) or not 1<=limit<=500:
+            raise ValueError("limit must be between 1 and 500")
+        with closing(self._connect()) as db:
+            rows=db.execute("""SELECT payload_json FROM consciousness_experiments
+                WHERE (?='' OR hypothesis_id=?) ORDER BY created_at DESC LIMIT ?""",
+                (hypothesis_id,hypothesis_id,limit)).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
