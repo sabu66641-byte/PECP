@@ -23,7 +23,7 @@ from .core import (
 )
 from .providers import (
     AnthropicMessagesProvider,
-    GeminiGenerateContentProvider,
+    GeminiInteractionsProvider,
     OpenAIResponsesProvider,
 )
 from .store import SQLiteEventStore
@@ -65,7 +65,7 @@ def build_provider(live: bool, role_index: int):
     if provider_name == "anthropic":
         return AnthropicMessagesProvider(model=model)
     if provider_name in {"gemini", "google"}:
-        return GeminiGenerateContentProvider(model=model)
+        return GeminiInteractionsProvider(model=model)
     raise SystemExit("PECP_PROVIDER must be openai, anthropic, or gemini.")
 
 
