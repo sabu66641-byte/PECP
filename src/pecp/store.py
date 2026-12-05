@@ -101,6 +101,14 @@ class SQLiteEventStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_memory_task ON memory_items(task_id, created_at);
 
+                CREATE TABLE IF NOT EXISTS task_runs (
+                    task_id TEXT PRIMARY KEY,
+                    objective TEXT NOT NULL,
+                    report_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_task_runs_created ON task_runs(created_at);
+
                 CREATE TABLE IF NOT EXISTS audit_events (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     event_type TEXT NOT NULL,
@@ -235,6 +243,54 @@ class SQLiteEventStore:
             raise ValueError("limit must be between 1 and 100")
         await self.initialize()
         return await asyncio.to_thread(self._retrieve_sync, query, limit)
+
+    def _record_run_sync(self, task: dict[str, Any], report: dict[str, Any]) -> None:
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            inserted = connection.execute(
+                """INSERT OR IGNORE INTO task_runs(task_id, objective, report_json, created_at)
+                   VALUES (?, ?, ?, ?)""",
+                (task["task_id"], task["objective"], self._json(report), utc_now()),
+            ).rowcount
+            if inserted:
+                self._append_audit(
+                    connection, "task.completed", task["task_id"],
+                    {"objective": task["objective"], "report": report},
+                )
+            connection.commit()
+
+    async def record_run(self, task: dict[str, Any], report: dict[str, Any]) -> None:
+        await self.initialize()
+        await asyncio.to_thread(self._record_run_sync, task, report)
+
+    def _recent_history_sync(self, limit: int) -> list[dict[str, Any]]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """SELECT task_id, objective, report_json, created_at
+                   FROM task_runs ORDER BY created_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        history = []
+        for row in reversed(rows):
+            report = json.loads(row["report_json"])
+            history.append({
+                "content": (
+                    f"Prior PECP execution task={row['task_id']} objective={row['objective']} "
+                    f"approved={report.get('approved', 0)} rejected={report.get('rejected', 0)} "
+                    f"pending_review={report.get('pending_review', 0)} "
+                    f"agent_failures={len(report.get('failures', []))}"
+                ),
+                "task_id": row["task_id"],
+                "created_at": row["created_at"],
+                "report": report,
+            })
+        return history
+
+    async def recent_history(self, limit: int = 5) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 50:
+            raise ValueError("history limit must be between 1 and 50")
+        await self.initialize()
+        return await asyncio.to_thread(self._recent_history_sync, limit)
 
     def _verify_audit_sync(self) -> tuple[bool, int]:
         with closing(self._connect()) as connection:
