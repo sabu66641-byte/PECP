@@ -77,6 +77,61 @@ class PECPIntelligenceRuntime:
                     confidence=item["confidence"],
                 )
 
+    def attach_pecp_runtime(self, runtime: Any) -> None:
+        if runtime is None or not hasattr(runtime, "get_self_model") or not hasattr(runtime, "get_self_learning_goals"):
+            raise ValueError("runtime must expose the PECP self-model and learning-goal APIs")
+        self.pecp_runtime = runtime
+        runtime.cognitive_runtime = self
+
+    def record_pecp_task_run(
+        self, *, task_id: str, objective: str, run_id: str, report: Mapping[str, Any],
+    ) -> None:
+        if not all(isinstance(value,str) and value.strip() for value in (task_id,objective,run_id)):
+            raise ValueError("task run identity fields are required")
+        self.remember(Episode(
+            episode_id=f"pecp-run:{run_id}",
+            occurred_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+            narrative=f"PECP completed governed task: {objective}",
+            context={
+                "task_id":task_id,
+                "run_id":run_id,
+                "generated":report.get("generated",0),
+                "approved":report.get("approved",0),
+                "rejected":report.get("rejected",0),
+                "pending_review":report.get("pending_review",0),
+                "failures":list(report.get("failures",[])),
+            },
+            outcome="processed",
+            source_ref=f"run:{run_id}",
+            confidence=1.0,
+            trust="untrusted",
+        ))
+
+    async def propose_self_learning_tasks(
+        self, *, budget_units: float = 10.0, timeout_seconds: float = 60.0,
+        max_attempts: int = 1,
+    ) -> list[dict[str,Any]]:
+        if self.pecp_runtime is None:
+            raise ValueError("attach a PECPRuntime before deriving self-learning tasks")
+        model=await self.pecp_runtime.get_self_model()
+        goals=await self.pecp_runtime.get_self_learning_goals(limit=20)
+        proposed=[]
+        for goal in goals:
+            if goal.get("identity_id")!=model.identity.identity_id:
+                continue
+            task=self.propose_learning_goal(
+                goal,budget_units=budget_units,timeout_seconds=timeout_seconds,
+                max_attempts=max_attempts,task_id=f"self-learning:{goal['goal_id']}",
+            )
+            proposed.append({
+                "task_id":task.task_id,
+                "goal_id":task.goal_id,
+                "status":"proposed",
+                "requires_governance":True,
+                "execution_authorized":False,
+            })
+        return proposed
+
     # Episodic and semantic memory -----------------------------------------
     def remember(self, episode: Episode) -> bool:
         return self.memory.add_episode(episode)
@@ -262,12 +317,13 @@ class PECPIntelligenceRuntime:
 
     # Autonomous learning task control ------------------------------------
     def propose_learning_goal(self,goal:Mapping[str,Any],*,budget_units:float=10.0,
-                               timeout_seconds:float=60.0,max_attempts:int=1)->LearningTask:
+                               timeout_seconds:float=60.0,max_attempts:int=1,
+                               task_id:str|None=None)->LearningTask:
         required=("goal_id","domain","objective")
         if not isinstance(goal,Mapping) or any(not isinstance(goal.get(k),str) or not goal[k].strip() for k in required):
             raise ValueError("self-generated learning goal is invalid")
         task=LearningTask(
-            task_id=str(uuid4()),goal_id=goal["goal_id"],domain=goal["domain"],
+            task_id=task_id or str(uuid4()),goal_id=goal["goal_id"],domain=goal["domain"],
             objective=goal["objective"],payload={"source_generation":goal.get("source_generation"),
             "rationale":goal.get("rationale",""),"source_observation_ids":goal.get("source_observation_ids",[])},
             max_attempts=max_attempts,budget_units=budget_units,timeout_seconds=timeout_seconds,
