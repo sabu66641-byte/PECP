@@ -82,7 +82,10 @@ async def run(live: bool, database: str) -> None:
         )
         for index, role in enumerate(roles)
     ]
-    contract = MissionContract(\n        mission_id="pecp-demo-v1",\n        allowed_source_hosts=frozenset({"docs.python.org"}),\n    )
+    contract = MissionContract(
+        mission_id="pecp-demo-v1",
+        allowed_source_hosts=frozenset({"docs.python.org"}),
+    )
     runtime = PECPRuntime(
         emergence=EmergenceLayer(agents, max_parallel=3),
         kernel=GovernanceKernel(contract),
