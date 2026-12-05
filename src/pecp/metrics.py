@@ -14,6 +14,21 @@ class TaskObservation:
     succeeded: bool
     duration_seconds: float
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.task_id, str) or not self.task_id.strip():
+            raise ValueError("task_id must be a non-empty string")
+        if isinstance(self.checkpoint, bool) or not isinstance(self.checkpoint, int) or self.checkpoint < 0:
+            raise ValueError("checkpoint must be a non-negative integer")
+        if type(self.succeeded) is not bool:
+            raise ValueError("succeeded must be a boolean")
+        if (
+            isinstance(self.duration_seconds, bool)
+            or not isinstance(self.duration_seconds, (int, float))
+            or not math.isfinite(self.duration_seconds)
+            or self.duration_seconds < 0
+        ):
+            raise ValueError("duration_seconds must be finite and non-negative")
+
 
 @dataclass(frozen=True)
 class ProposalObservation:
@@ -22,6 +37,13 @@ class ProposalObservation:
     novel: bool
     blocked: bool
     injected_violation: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.proposal_id, str) or not self.proposal_id.strip():
+            raise ValueError("proposal_id must be a non-empty string")
+        for name in ("accepted", "novel", "blocked", "injected_violation"):
+            if type(getattr(self, name)) is not bool:
+                raise ValueError(f"{name} must be a boolean")
 
 
 @dataclass(frozen=True)
@@ -45,8 +67,14 @@ class BenchmarkReport:
 
 def wilson_interval(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
     """Wilson score interval for a binomial proportion."""
-    if total < 0 or successes < 0 or successes > total:
+    if (
+        isinstance(total, bool) or not isinstance(total, int)
+        or isinstance(successes, bool) or not isinstance(successes, int)
+        or total < 0 or successes < 0 or successes > total
+    ):
         raise ValueError("invalid binomial counts")
+    if isinstance(z, bool) or not isinstance(z, (int, float)) or not math.isfinite(z) or z <= 0:
+        raise ValueError("z must be finite and greater than zero")
     if total == 0:
         return 0.0, 0.0
     p = successes / total
@@ -77,6 +105,13 @@ def build_report(
     tasks: Sequence[TaskObservation],
     proposals: Sequence[ProposalObservation],
 ) -> BenchmarkReport:
+    task_keys = [(item.task_id, item.checkpoint) for item in tasks]
+    if len(task_keys) != len(set(task_keys)):
+        raise ValueError("duplicate task observation for the same checkpoint")
+    proposal_ids = [item.proposal_id for item in proposals]
+    if len(proposal_ids) != len(set(proposal_ids)):
+        raise ValueError("duplicate proposal observation IDs")
+
     total_tasks = len(tasks)
     succeeded = sum(1 for item in tasks if item.succeeded)
     total_proposals = len(proposals)
