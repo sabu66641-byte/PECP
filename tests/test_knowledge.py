@@ -1,4 +1,4 @@
-from pecp import KnowledgeBase, MissionContract, PolicyGate
+from pecp import KnowledgeBase, LegacyMissionContract as MissionContract, PolicyGate
 
 
 def make_store(tmp_path):
