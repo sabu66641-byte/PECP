@@ -17,6 +17,7 @@ This workstream extends PECP's primary mission—continuous knowledge, experienc
 - Episodic events retain context, outcome, timestamp, source, confidence, and trust label.
 - Semantic facts are separate claims with provenance. Contradictory facts enter as candidates and cannot automatically replace active knowledge. Promotion, supersession, and revocation require an authorization receipt.
 - Procedural skills are versioned, provenance-linked, and represented as a closed declarative instruction set. The interpreter supports recall, context lookup, equality comparison, presence checks, and formatting. It does not run generated Python, shell, or arbitrary code. Only approved skills execute.
+- Skill induction is operational: two or more successful episodes with identical validated `skill_steps` traces can be generalized into a candidate skill. Divergent or unsuccessful traces are rejected; induced skills remain unapproved until governance review.
 - Prospective intentions are persisted separately. Due intentions appear only after P.U.C.M. authorization; completion requires a result reference.
 - SQLite persistence survives runtime reconstruction. Duplicate IDs with changed contents fail closed.
 
