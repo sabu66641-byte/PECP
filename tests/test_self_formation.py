@@ -33,7 +33,7 @@ def test_bootstrap_provides_a_mission_bound_provisional_self_model():
     assert model.generation == 0
     assert model.availability["embodied_action"] == "not_connected"
     assert model.availability["model_weight_adaptation"] == "not_implemented"
-    assert any("consciousness is not" in item.lower() for item in model.known_limits)
+    assert any("no subjective experience or consciousness" in item.lower() for item in model.known_limits)
     assert len(engine.propose_goals(model, limit=3)) == 3
 
 
