@@ -12,6 +12,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import asdict
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +72,7 @@ class SQLiteEventStore:
         )
 
     def _initialize_sync(self) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS proposals (
@@ -122,9 +123,9 @@ class SQLiteEventStore:
 
     def _save_candidate_sync(self, proposal: Proposal) -> None:
         payload = asdict(proposal)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute(
+            inserted = connection.execute(
                 """INSERT OR IGNORE INTO proposals
                    (proposal_id, task_id, agent_id, payload_json, status, created_at, updated_at)
                    VALUES (?, ?, ?, ?, 'candidate', ?, ?)""",
@@ -136,11 +137,12 @@ class SQLiteEventStore:
                     proposal.created_at,
                     proposal.created_at,
                 ),
-            )
-            self._append_audit(
-                connection, "proposal.created", proposal.proposal_id,
-                {"task_id": proposal.task_id, "agent_id": proposal.agent_id},
-            )
+            ).rowcount
+            if inserted:
+                self._append_audit(
+                    connection, "proposal.created", proposal.proposal_id,
+                    {"task_id": proposal.task_id, "agent_id": proposal.agent_id},
+                )
             connection.commit()
 
     async def save_candidate(self, proposal: Proposal) -> None:
@@ -149,7 +151,7 @@ class SQLiteEventStore:
 
     def _commit_decision_sync(self, proposal: Proposal, decision: GovernanceDecision) -> None:
         decision_payload = asdict(decision)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT status FROM proposals WHERE proposal_id=?",
@@ -198,7 +200,7 @@ class SQLiteEventStore:
         await asyncio.to_thread(self._commit_decision_sync, proposal, decision)
 
     def _retrieve_sync(self, query: str, limit: int) -> list[dict[str, Any]]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             words = [w for w in query.casefold().split() if len(w) > 2][:8]
             if words:
                 where = " OR ".join("content LIKE ?" for _ in words)
@@ -235,7 +237,7 @@ class SQLiteEventStore:
         return await asyncio.to_thread(self._retrieve_sync, query, limit)
 
     def _verify_audit_sync(self) -> tuple[bool, int]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute(
                 """SELECT event_type, entity_id, payload_json, previous_hash, event_hash, created_at
                    FROM audit_events ORDER BY sequence ASC"""
