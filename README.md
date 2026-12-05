@@ -80,6 +80,25 @@ No system can honestly guarantee zero mistakes. PECP's target is to make unsafe 
 5. Preserve replayable decisions, provenance, and audit history.
 6. Tune Chaos–Cosmos parameters empirically, without weakening hard invariants.
 
+## Persistent development experience
+
+PECP keeps operational history and development experience separate from trusted
+knowledge. The reference runtime can import the versioned JSONL journal at
+`docs/development-memory.jsonl` (or the path configured by
+`PECP_DEVELOPMENT_JOURNAL`) when the demo starts.
+
+Each entry records an objective, observations, actions, outcome, lesson, and
+source reference. Import is idempotent by `experience_id`. These records are
+always labeled as **untrusted development observations**: they may inform
+P.A.E.M.'s future proposals, but they do not become trusted facts, alter the
+mission contract, or grant authority. Any resulting knowledge proposal must
+still pass P.U.C.M.'s independent governance checks before promotion.
+
+Record the result of a development cycle, including failed attempts and
+regressions. Do not record secrets, credentials, or private personal data.
+An imported journal is not evidence that a lesson is correct; retain the
+source reference and validation status in the entry's outcome.
+
 ## License
 
 No license has been selected. All rights reserved by default.
