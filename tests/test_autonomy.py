@@ -33,7 +33,7 @@ async def test_learning_task_cannot_run_before_governance_approval(tmp_path):
     stored=queue.get("task-1")
     assert stored["status"]=="completed"
     assert stored["attempts"]==1
-    assert len(queue.events("task-1"))==3
+    assert len(queue.events("task-1"))==4
 
 
 @pytest.mark.asyncio
