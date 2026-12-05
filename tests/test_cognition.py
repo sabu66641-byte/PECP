@@ -53,6 +53,24 @@ def test_global_workspace_rejects_duplicate_ids_invalid_channels_and_non_json_pa
         WorkspaceEntry("bad-json", "untrusted_self_model", {"x": float("nan")})
 
 
+def test_global_workspace_tokenizes_japanese_context():
+    workspace = GlobalWorkspace()
+    entries = [
+        WorkspaceEntry(
+            "ja:relevant", "untrusted_execution_history",
+            {"content": "因果推論と自己評価の検証結果"},
+            salience=0.5, uncertainty=0.5,
+        ),
+        WorkspaceEntry(
+            "ja:other", "untrusted_execution_history",
+            {"content": "描画エンジンの水面反射"},
+            salience=0.5, uncertainty=0.5,
+        ),
+    ]
+    result = workspace.select(entries, query="因果推論 自己評価", max_items=1)
+    assert result.selected[0]["entry_id"] == "ja:relevant"
+
+
 def test_metacognitive_ledger_computes_brier_and_calibration_error():
     ledger = MetacognitiveLedger()
     ledger.record_forecast(MetacognitiveForecast("f1", "planning", 0.9, "held-out planning task succeeds"))
