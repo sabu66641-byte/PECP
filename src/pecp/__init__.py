@@ -1,5 +1,16 @@
 """PECP: governed, model-independent continuous adaptation protocol."""
 
+from .cognition import (
+    CalibrationReport,
+    ConsciousnessIndicatorEvidence,
+    ConsciousnessResearchMap,
+    GlobalWorkspace,
+    MetacognitiveForecast,
+    MetacognitiveLedger,
+    MetacognitiveOutcome,
+    WorkspaceEntry,
+    WorkspaceSelection,
+)
 from .core import (
     AgentConfig,
     EmergenceAgent,
@@ -31,6 +42,7 @@ from .providers import (
 )
 from .self_formation import (
     CapabilityEstimate,
+    ObservationAttestor,
     DriveState,
     LearningGoal,
     SelfFormationEngine,
@@ -45,6 +57,14 @@ __all__ = [
     "AnthropicMessagesProvider",
     "BenchmarkReport",
     "CapabilityEstimate",
+    "CalibrationReport",
+    "ConsciousnessIndicatorEvidence",
+    "ConsciousnessResearchMap",
+    "GlobalWorkspace",
+    "MetacognitiveForecast",
+    "MetacognitiveLedger",
+    "MetacognitiveOutcome",
+    "ObservationAttestor",
     "DriveState",
     "LearningGoal",
     "EmergenceAgent",
@@ -72,6 +92,8 @@ __all__ = [
     "SelfObservation",
     "TaskObservation",
     "TaskSpec",
+    "WorkspaceEntry",
+    "WorkspaceSelection",
     "build_report",
     "wilson_interval",
 ]
