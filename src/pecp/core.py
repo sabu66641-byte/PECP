@@ -162,7 +162,7 @@ class MissionContract:
 class GovernanceKernel:
     """Deterministic policy gate. Scores rank candidates; they never override invariants."""
 
-    TOKEN_RE = re.compile(r"[a-zA-Z0-9_\-]{2,}")
+    TOKEN_RE = re.compile(r"[a-zA-Z0-9_-]{2,}|[\u3040-\u30ff\u3400-\u9fff]{2,}")
 
     def __init__(self, contract: MissionContract) -> None:
         self.contract = contract
