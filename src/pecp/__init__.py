@@ -12,6 +12,9 @@ from .core import (
     RunReport,
     TaskSpec,
 )
+from .governance import MissionContract as LegacyMissionContract
+from .governance import PolicyDecision, PolicyGate
+from .knowledge import KnowledgeBase, KnowledgeItem
 from .metrics import (
     BenchmarkReport,
     ProposalObservation,
@@ -36,9 +39,14 @@ __all__ = [
     "GeminiGenerateContentProvider",
     "GovernanceDecision",
     "GovernanceKernel",
+    "KnowledgeBase",
+    "KnowledgeItem",
+    "LegacyMissionContract",
     "MissionContract",
     "OpenAIResponsesProvider",
     "PECPRuntime",
+    "PolicyDecision",
+    "PolicyGate",
     "Proposal",
     "ProposalObservation",
     "ProviderError",
