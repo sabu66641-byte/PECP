@@ -1,0 +1,265 @@
+"""Durable single-node integration store for PECP.
+
+SQLite is suitable for local development and a single-writer deployment. For
+multi-replica production, retain the repository interfaces and move the same
+transaction boundaries to PostgreSQL; use a durable broker for task delivery.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import sqlite3
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from .core import GovernanceDecision, Proposal, utc_now
+
+
+class SQLiteEventStore:
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        self._initialized = False
+        self._initialize_lock = asyncio.Lock()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.database_path,
+            timeout=15.0,
+            isolation_level=None,
+        )
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=15000")
+        if self.database_path != ":memory:":
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=FULL")
+        return connection
+
+    @staticmethod
+    def _json(value: Any) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    def _append_audit(
+        self, connection: sqlite3.Connection, event_type: str, entity_id: str, payload: dict[str, Any]
+    ) -> None:
+        previous = connection.execute(
+            "SELECT event_hash FROM audit_events ORDER BY sequence DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = previous["event_hash"] if previous else "0" * 64
+        created_at = utc_now()
+        payload_json = self._json(payload)
+        hash_input = self._json(
+            {
+                "previous_hash": previous_hash,
+                "event_type": event_type,
+                "entity_id": entity_id,
+                "payload": payload,
+                "created_at": created_at,
+            }
+        )
+        event_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
+        connection.execute(
+            """INSERT INTO audit_events
+               (event_type, entity_id, payload_json, previous_hash, event_hash, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (event_type, entity_id, payload_json, previous_hash, event_hash, created_at),
+        )
+
+    def _initialize_sync(self) -> None:
+        with self._connect() as connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS proposals (
+                    proposal_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'candidate',
+                    decision_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_proposals_task ON proposals(task_id, created_at);
+                CREATE INDEX IF NOT EXISTS idx_proposals_status ON proposals(status);
+
+                CREATE TABLE IF NOT EXISTS memory_items (
+                    item_id TEXT PRIMARY KEY,
+                    proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(proposal_id),
+                    task_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    score REAL NOT NULL,
+                    content_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_memory_task ON memory_items(task_id, created_at);
+
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL,
+                    event_hash TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+        self._initialized = True
+
+    async def initialize(self) -> None:
+        if self._initialized:
+            return
+        async with self._initialize_lock:
+            if not self._initialized:
+                await asyncio.to_thread(self._initialize_sync)
+
+    def _save_candidate_sync(self, proposal: Proposal) -> None:
+        payload = asdict(proposal)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """INSERT OR IGNORE INTO proposals
+                   (proposal_id, task_id, agent_id, payload_json, status, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, 'candidate', ?, ?)""",
+                (
+                    proposal.proposal_id,
+                    proposal.task_id,
+                    proposal.agent_id,
+                    self._json(payload),
+                    proposal.created_at,
+                    proposal.created_at,
+                ),
+            )
+            self._append_audit(
+                connection, "proposal.created", proposal.proposal_id,
+                {"task_id": proposal.task_id, "agent_id": proposal.agent_id},
+            )
+            connection.commit()
+
+    async def save_candidate(self, proposal: Proposal) -> None:
+        await self.initialize()
+        await asyncio.to_thread(self._save_candidate_sync, proposal)
+
+    def _commit_decision_sync(self, proposal: Proposal, decision: GovernanceDecision) -> None:
+        decision_payload = asdict(decision)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM proposals WHERE proposal_id=?",
+                (proposal.proposal_id,),
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                raise KeyError(f"unknown proposal: {proposal.proposal_id}")
+            if row["status"] != "candidate":
+                connection.rollback()
+                raise RuntimeError("proposal has already left candidate state")
+
+            connection.execute(
+                "UPDATE proposals SET status=?, decision_json=?, updated_at=? WHERE proposal_id=?",
+                (decision.status, self._json(decision_payload), utc_now(), proposal.proposal_id),
+            )
+            if decision.status == "approved":
+                content_hash = hashlib.sha256(proposal.content.encode("utf-8")).hexdigest()
+                connection.execute(
+                    """INSERT OR IGNORE INTO memory_items
+                       (item_id, proposal_id, task_id, title, content, evidence_json,
+                        score, content_hash, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        proposal.proposal_id,
+                        proposal.proposal_id,
+                        proposal.task_id,
+                        proposal.title,
+                        proposal.content,
+                        self._json([asdict(e) for e in proposal.evidence]),
+                        decision.score,
+                        content_hash,
+                        utc_now(),
+                    ),
+                )
+            self._append_audit(
+                connection,
+                "proposal." + decision.status,
+                proposal.proposal_id,
+                decision_payload,
+            )
+            connection.commit()
+
+    async def commit_decision(self, proposal: Proposal, decision: GovernanceDecision) -> None:
+        await self.initialize()
+        await asyncio.to_thread(self._commit_decision_sync, proposal, decision)
+
+    def _retrieve_sync(self, query: str, limit: int) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            words = [w for w in query.casefold().split() if len(w) > 2][:8]
+            if words:
+                where = " OR ".join("content LIKE ?" for _ in words)
+                params = [f"%{word}%" for word in words]
+                rows = connection.execute(
+                    f"""SELECT item_id, task_id, title, content, evidence_json, score, created_at
+                        FROM memory_items WHERE {where}
+                        ORDER BY created_at DESC LIMIT ?""",
+                    (*params, limit),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT item_id, task_id, title, content, evidence_json, score, created_at
+                       FROM memory_items ORDER BY created_at DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            return [
+                {
+                    "item_id": row["item_id"],
+                    "task_id": row["task_id"],
+                    "title": row["title"],
+                    "content": row["content"],
+                    "evidence": json.loads(row["evidence_json"]),
+                    "score": row["score"],
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+
+    async def retrieve(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        await self.initialize()
+        return await asyncio.to_thread(self._retrieve_sync, query, limit)
+
+    def _verify_audit_sync(self) -> tuple[bool, int]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """SELECT event_type, entity_id, payload_json, previous_hash, event_hash, created_at
+                   FROM audit_events ORDER BY sequence ASC"""
+            ).fetchall()
+        previous_hash = "0" * 64
+        for row in rows:
+            if row["previous_hash"] != previous_hash:
+                return False, len(rows)
+            payload = json.loads(row["payload_json"])
+            hash_input = self._json(
+                {
+                    "previous_hash": previous_hash,
+                    "event_type": row["event_type"],
+                    "entity_id": row["entity_id"],
+                    "payload": payload,
+                    "created_at": row["created_at"],
+                }
+            )
+            expected = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
+            if expected != row["event_hash"]:
+                return False, len(rows)
+            previous_hash = expected
+        return True, len(rows)
+
+    async def verify_audit(self) -> tuple[bool, int]:
+        await self.initialize()
+        return await asyncio.to_thread(self._verify_audit_sync)
