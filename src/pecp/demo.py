@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from .core import (
@@ -86,10 +87,15 @@ async def run(live: bool, database: str) -> None:
         mission_id="pecp-demo-v1",
         allowed_source_hosts=frozenset({"docs.python.org"}),
     )
+    store = SQLiteEventStore(database)
+    journal_path = Path(
+        os.environ.get("PECP_DEVELOPMENT_JOURNAL", "docs/development-memory.jsonl")
+    )
+    imported_experiences = await store.import_development_journal(journal_path)
     runtime = PECPRuntime(
         emergence=EmergenceLayer(agents, max_parallel=3),
         kernel=GovernanceKernel(contract),
-        store=SQLiteEventStore(database),
+        store=store,
     )
     task = TaskSpec(
         task_id="demo-async-001",
@@ -109,6 +115,10 @@ async def run(live: bool, database: str) -> None:
             "agent_failures": [failure.__dict__ for failure in report.failures],
         },
         "audit": {"valid": audit_ok, "events": audit_events},
+        "development_experiences_imported": imported_experiences,
+        "development_experiences_available": len(
+            await runtime.store.retrieve_development_experiences("", limit=20)
+        ),
         "trusted_memory_items": len(await runtime.store.retrieve("", limit=100)),
     }, ensure_ascii=False, indent=2))
 
