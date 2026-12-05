@@ -389,6 +389,7 @@ class SQLiteEventStore:
                 ),
                 "run_id": row["run_id"],
                 "task_id": row["task_id"],
+                "objective": row["objective"],
                 "created_at": row["created_at"],
                 "report": report,
             })
