@@ -1,5 +1,7 @@
 """PECP: governed, model-independent continuous adaptation protocol."""
 
+from .autonomy import BoundedLearningOrchestrator, LearningTask
+from .causal_world import CausalEffect, CausalObservation, CausalWorldModel, StructuralEquation
 from .cognition import (
     CalibrationReport,
     ConsciousnessIndicatorEvidence,
@@ -10,6 +12,30 @@ from .cognition import (
     MetacognitiveOutcome,
     WorkspaceEntry,
     WorkspaceSelection,
+)
+from .cognitive_memory import (
+    CognitiveMemoryStore,
+    Episode,
+    ProceduralSkill,
+    ProspectiveIntention,
+    SemanticFact,
+    SkillStep,
+)
+from .consciousness_lab import (
+    CSC_HYPOTHESIS,
+    CSCTrial,
+    ConsciousnessHypothesis,
+    ConsciousnessLab,
+    IntegratedSelfContinuitySubject,
+    Intervention,
+    build_csc_trials,
+)
+from .continual_learning import (
+    AdapterCheckpointStore,
+    ContinualLearningReport,
+    ContinualTask,
+    LowRankContinualLearner,
+    RegressionExample,
 )
 from .core import (
     AgentConfig,
@@ -22,6 +48,13 @@ from .core import (
     Proposal,
     RunReport,
     TaskSpec,
+)
+from .embodiment import (
+    EmbodiedRuntime,
+    EmbodiedStep,
+    GridWorld,
+    GridWorldAdapter,
+    SensorFrame,
 )
 from .governance import MissionContract as LegacyMissionContract
 from .governance import PolicyDecision, PolicyGate
@@ -50,10 +83,51 @@ from .self_formation import (
     SelfModel,
     SelfObservation,
 )
+from .intelligence_runtime import PECPIntelligenceRuntime
+from .social_cognition import (
+    AgentSocialModel,
+    BeliefHypothesis,
+    SocialCognition,
+    SocialObservation,
+)
 from .store import SQLiteEventStore
 
 __all__ = [
     "AgentConfig",
+    "AdapterCheckpointStore",
+    "AgentSocialModel",
+    "BeliefHypothesis",
+    "BoundedLearningOrchestrator",
+    "CSC_HYPOTHESIS",
+    "CSCTrial",
+    "CausalEffect",
+    "CausalObservation",
+    "CausalWorldModel",
+    "CognitiveMemoryStore",
+    "ConsciousnessHypothesis",
+    "ConsciousnessLab",
+    "ContinualLearningReport",
+    "ContinualTask",
+    "EmbodiedRuntime",
+    "EmbodiedStep",
+    "Episode",
+    "GridWorld",
+    "GridWorldAdapter",
+    "IntegratedSelfContinuitySubject",
+    "Intervention",
+    "LearningTask",
+    "LowRankContinualLearner",
+    "PECPIntelligenceRuntime",
+    "ProceduralSkill",
+    "ProspectiveIntention",
+    "RegressionExample",
+    "SemanticFact",
+    "SensorFrame",
+    "SkillStep",
+    "SocialCognition",
+    "SocialObservation",
+    "StructuralEquation",
+    "build_csc_trials",
     "AnthropicMessagesProvider",
     "BenchmarkReport",
     "CapabilityEstimate",
