@@ -333,7 +333,9 @@ class GovernanceKernel:
         known_tags = {"low_confidence", "conflicting_sources", "stale_source", "sensitive_data", "unknown"}
         if set(proposal.risk_tags) - known_tags - self.contract.blocked_risk_tags:
             reasons.append("unknown_risk_tag_requires_review")
-        if set(proposal.risk_tags).intersection({"conflicting_sources", "sensitive_data", "unknown"}):
+        if set(proposal.risk_tags).intersection(
+            {"low_confidence", "conflicting_sources", "sensitive_data", "unknown"}
+        ):
             reasons.append("human_review_risk_tag")
         if "stale_source" in proposal.risk_tags:
             reasons.append("stale_source")
