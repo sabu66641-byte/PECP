@@ -428,6 +428,57 @@ class CognitiveMemoryStore:
                        (skill_id,int(success),_json(result),elapsed,_now()))
         return result
 
+    def induce_skill_from_episodes(
+        self, episode_ids: Sequence[str], *, skill_id: str, name: str,
+        description: str, domain: str,
+    ) -> ProceduralSkill:
+        """Induce a candidate procedure from repeated, successful, validated skill traces.
+
+        Only identical sequences in the closed SkillStep DSL can be generalized.
+        The result remains a candidate and cannot execute until approved.
+        """
+        ids=tuple(episode_ids)
+        if len(ids)<2 or len(ids)!=len(set(ids)):
+            raise ValueError("skill induction requires at least two distinct episodes")
+        placeholders=",".join("?" for _ in ids)
+        with closing(self._connect()) as db:
+            rows=db.execute(
+                f"SELECT * FROM episodes WHERE episode_id IN ({placeholders})",
+                ids,
+            ).fetchall()
+        if len(rows)!=len(ids):
+            raise ValueError("all source episodes must exist")
+        rows_by_id={row["episode_id"]:row for row in rows}
+        ordered=[rows_by_id[item] for item in ids]
+        if any(row["outcome"] not in {"success","completed","goal_reached"} for row in ordered):
+            raise ValueError("skill induction requires successful source episodes")
+        step_payloads=[]
+        source_refs=[]
+        for row in ordered:
+            context=json.loads(row["context_json"])
+            raw_steps=context.get("skill_steps")
+            if not isinstance(raw_steps,list) or not raw_steps:
+                raise ValueError("each episode must contain a validated skill_steps trace")
+            normalized=[]
+            for raw in raw_steps:
+                if not isinstance(raw,dict) or set(raw)-{"op","args"} or "op" not in raw:
+                    raise ValueError("skill trace contains an invalid step")
+                step=SkillStep(op=raw["op"],args=raw.get("args",{}))
+                normalized.append({"op":step.op,"args":dict(step.args)})
+            step_payloads.append(_json(normalized))
+            source_refs.append(row["source_ref"])
+        if len(set(step_payloads))!=1:
+            raise ValueError("source episodes do not share a repeatable procedure")
+        steps_raw=json.loads(step_payloads[0])
+        skill=ProceduralSkill(
+            skill_id=skill_id,name=name,description=description,domain=domain,
+            steps=tuple(SkillStep(op=item["op"],args=item["args"]) for item in steps_raw),
+            source_refs=tuple(sorted(set(source_refs))),
+            status="candidate",
+        )
+        self.add_skill(skill)
+        return skill
+
     def schedule_intention(self, intention: ProspectiveIntention) -> None:
         if intention.status != "proposed":
             raise ValueError("new prospective intentions must start proposed")
