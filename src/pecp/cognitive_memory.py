@@ -7,6 +7,7 @@ was remembered. Procedures use a closed, side-effect-free instruction set.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import time
 from contextlib import closing
@@ -333,10 +334,18 @@ class CognitiveMemoryStore:
             if cursor.rowcount != 1:
                 raise ValueError("active semantic fact not found")
 
-    def query_semantic_facts(self, subject: str = "", predicate: str = "", *, include_candidates: bool = False, limit: int = 100) -> list[dict[str, Any]]:
+    def query_semantic_facts(
+        self, subject: str = "", predicate: str = "", *,
+        include_candidates: bool = False, include_history: bool = False, limit: int = 100,
+    ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        clauses, params = ["status IN ('active','candidate')" if include_candidates else "status='active'"], []
+        status_clause = (
+            "status IN ('active','candidate','superseded','revoked')" if include_history
+            else "status IN ('active','candidate')" if include_candidates
+            else "status='active'"
+        )
+        clauses, params = [status_clause], []
         if subject:
             clauses.append("subject=?"); params.append(subject)
         if predicate:
@@ -465,11 +474,17 @@ class CognitiveMemoryStore:
             if cursor.rowcount!=1: raise ValueError("approved intention not found")
 
     def record_metacognitive_forecast(self, forecast: Mapping[str, Any]) -> None:
-        required=("forecast_id","domain","probability","event_description")
-        if not isinstance(forecast,Mapping) or any(not isinstance(forecast.get(k),str) or not forecast[k].strip() for k in required):
+        text_fields=("forecast_id","domain","event_description")
+        if not isinstance(forecast,Mapping) or any(
+            not isinstance(forecast.get(k),str) or not forecast[k].strip()
+            for k in text_fields
+        ):
             raise ValueError("invalid metacognitive forecast")
-        probability=forecast["probability"]
-        if isinstance(probability,bool) or not isinstance(probability,(int,float)) or not 0<=probability<=1:
+        probability=forecast.get("probability")
+        if (
+            isinstance(probability,bool) or not isinstance(probability,(int,float))
+            or not math.isfinite(float(probability)) or not 0<=probability<=1
+        ):
             raise ValueError("forecast probability must be between 0 and 1")
         with closing(self._connect()) as db:
             old=db.execute("SELECT * FROM metacognitive_forecasts WHERE forecast_id=?",(forecast["forecast_id"],)).fetchone()
