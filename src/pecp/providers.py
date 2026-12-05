@@ -173,8 +173,36 @@ class AnthropicMessagesProvider(_HTTPJSONProvider):
         return _decode_json_object("\n".join(fragments))
 
 
-class GeminiGenerateContentProvider(_HTTPJSONProvider):
-    """Google Gemini generateContent adapter. Set GEMINI_API_KEY in the environment."""
+class GeminiInteractionsProvider(_HTTPJSONProvider):
+    """Current Google Gemini Interactions API adapter.
+
+    The adapter is stateless by default (store=false). Only model text output is
+    parsed; this project does not expose Google-side tools or agent environments.
+    """
+
+    RESPONSE_SCHEMA = {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "content": {"type": "string"},
+            "evidence": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "uri": {"type": "string"},
+                        "excerpt": {"type": "string"},
+                    },
+                    "required": ["uri", "excerpt"],
+                },
+            },
+            "risk_tags": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+        },
+        "required": ["title", "content", "evidence", "risk_tags"],
+    }
 
     def __init__(self, model: str, api_key: str | None = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -186,24 +214,40 @@ class GeminiGenerateContentProvider(_HTTPJSONProvider):
     async def generate_json(
         self, *, system_prompt: str, user_prompt: str, max_output_tokens: int
     ) -> dict[str, Any]:
-        model_name = urllib.parse.quote(self.model, safe="-._")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
         response = await self._post(
-            url,
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
             {"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
             {
-                "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                "generationConfig": {
-                    "maxOutputTokens": max_output_tokens,
-                    "responseMimeType": "application/json",
+                "model": self.model,
+                "input": user_prompt,
+                "system_instruction": system_prompt,
+                "store": False,
+                "response_format": {
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": self.RESPONSE_SCHEMA,
+                },
+                "generation_config": {
+                    "max_output_tokens": max_output_tokens,
                 },
             },
         )
+        output_text = response.get("output_text")
+        if isinstance(output_text, str):
+            return _decode_json_object(output_text)
+
         fragments: list[str] = []
-        for candidate in response.get("candidates", []):
-            content = candidate.get("content", {}) if isinstance(candidate, dict) else {}
-            for part in content.get("parts", []) if isinstance(content, dict) else []:
-                if isinstance(part, dict) and isinstance(part.get("text"), str):
-                    fragments.append(part["text"])
-        return _decode_json_object("\n".join(fragments))
+        for step in response.get("steps", []):
+            if not isinstance(step, dict) or step.get("type") != "model_output":
+                continue
+            for part in step.get("content", []):
+                if isinstance(part, dict) and part.get("type") == "text":
+                    fragments.append(str(part.get("text", "")))
+        if not fragments:
+            status = response.get("status", "unknown")
+            raise ProviderError(f"Gemini interaction returned no model text (status={status})")
+        return _decode_json_object("\\n".join(fragments))
+
+
+class GeminiGenerateContentProvider(GeminiInteractionsProvider):
+    """Backward-compatible name; now delegates to the current Interactions API."""
