@@ -136,6 +136,10 @@ PECP distinguishes:
 
 A RAG store prevents neither false evidence nor all forms of forgetting. It reduces the need to retrain a base model merely because facts have changed. It does not automatically improve general reasoning ability.
 
+4. **Development experience:** append-only work records preserve objectives, observations, actions, outcomes, lessons, and source references. They are retrieved into P.A.E.M. as explicitly untrusted context. They are not inserted directly into trusted factual memory, cannot change the mission contract, and cannot authorize deployments. A resulting proposal must pass the ordinary P.U.C.M. decision path.
+
+The repository's `docs/development-memory.jsonl` is a version-controlled seed journal. The reference demo imports it idempotently into the SQLite experience table. This provides durable, reviewable experience capture; it is not autonomous motivation, subjective desire, or proof of learning. Actual autonomous initiative remains a separate capability requiring an explicit task source, budget, policy, and stop condition.
+
 ## 7. Runtime invariants
 
 - Model output is untrusted input.
