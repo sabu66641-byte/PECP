@@ -58,6 +58,15 @@ class BoundedLearningOrchestrator:
 
     def __init__(self,database_path:str|Path)->None:
         self.database_path=str(database_path)
+        self._is_memory=self.database_path==":memory:"
+        self._connect_target=(
+            f"file:pecp-autonomy-{uuid4().hex}?mode=memory&cache=shared"
+            if self._is_memory else self.database_path
+        )
+        self._memory_keeper=(
+            sqlite3.connect(self._connect_target,uri=True,timeout=15)
+            if self._is_memory else None
+        )
         if self.database_path!=":memory:":Path(self.database_path).parent.mkdir(parents=True,exist_ok=True)
         self._run_lock=asyncio.Lock()
         with closing(self._connect()) as db:
@@ -77,7 +86,7 @@ class BoundedLearningOrchestrator:
             """)
 
     def _connect(self):
-        db=sqlite3.connect(self.database_path,timeout=15,isolation_level=None)
+        db=sqlite3.connect(self._connect_target,uri=self._is_memory,timeout=15,isolation_level=None)
         db.row_factory=sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
         return db
