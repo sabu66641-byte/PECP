@@ -1,16 +1,51 @@
-"""PECP reference implementation: governed continuous knowledge updates."""
+"""PECP: governed, model-independent continuous adaptation protocol."""
 
-from .experiments import ExperimentResult, ParameterVector, pareto_frontier
-from .governance import MissionContract, PolicyDecision, PolicyGate
-from .knowledge import KnowledgeBase, KnowledgeItem
+from .core import (
+    AgentConfig,
+    EmergenceAgent,
+    EmergenceLayer,
+    GovernanceDecision,
+    GovernanceKernel,
+    MissionContract,
+    PECPRuntime,
+    Proposal,
+    RunReport,
+    TaskSpec,
+)
+from .metrics import (
+    BenchmarkReport,
+    ProposalObservation,
+    TaskObservation,
+    build_report,
+    wilson_interval,
+)
+from .providers import (
+    AnthropicMessagesProvider,
+    GeminiGenerateContentProvider,
+    OpenAIResponsesProvider,
+    ProviderError,
+)
+from .store import SQLiteEventStore
 
 __all__ = [
-    "ExperimentResult",
-    "KnowledgeBase",
-    "KnowledgeItem",
+    "AgentConfig",
+    "AnthropicMessagesProvider",
+    "BenchmarkReport",
+    "EmergenceAgent",
+    "EmergenceLayer",
+    "GeminiGenerateContentProvider",
+    "GovernanceDecision",
+    "GovernanceKernel",
     "MissionContract",
-    "ParameterVector",
-    "PolicyDecision",
-    "PolicyGate",
-    "pareto_frontier",
+    "OpenAIResponsesProvider",
+    "PECPRuntime",
+    "Proposal",
+    "ProposalObservation",
+    "ProviderError",
+    "RunReport",
+    "SQLiteEventStore",
+    "TaskObservation",
+    "TaskSpec",
+    "build_report",
+    "wilson_interval",
 ]
