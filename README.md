@@ -8,11 +8,11 @@ PECP is a model-independent protocol and runtime for continuously proposing, gov
 
 The repository now contains an asynchronous three-tier reference core:
 
-1. **Emergence Layer (P.A.E.M.)** — parallel, role-specialized proposer agents behind a provider-neutral interface.
+1. **Emergence Layer (P.A.E.M.)** — parallel, role-specialized proposer agents with criteria-driven task splitting behind a provider-neutral interface.
 2. **Control & Governance Layer (P.U.C.M.)** — hard invariant checks, risk routing, transparent candidate ranking, and explicit human-review states.
 3. **Perpetual Integration Loop** — SQLite persistence, approved-only trusted memory, and a tamper-evident hash-chained audit log.
 
-Provider adapters are included for OpenAI Responses, Anthropic Messages, and Google Gemini generateContent. Provider calls only generate structured text; the v1 runtime does not expose tools or execute model-generated code.
+Provider adapters are included for OpenAI Responses, Anthropic Messages, and Google Gemini generateContent. The source-host allowlist is fail-closed and must be configured in the mission contract. Provider calls only generate structured text; the v1 runtime does not expose tools or execute model-generated code.
 
 ## Key design decision: continuous adaptation is not one mechanism
 
