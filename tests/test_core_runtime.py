@@ -45,7 +45,10 @@ def make_runtime(tmp_path, providers=None):
         EmergenceAgent(AgentConfig(f"agent-{i}", f"role-{i}"), provider)
         for i, provider in enumerate(providers)
     ]
-    contract = MissionContract(\n        mission_id="test-contract-v1",\n        allowed_source_hosts=frozenset({"docs.python.org"}),\n    )
+    contract = MissionContract(
+        mission_id="test-contract-v1",
+        allowed_source_hosts=frozenset({"docs.python.org"}),
+    )
     store = SQLiteEventStore(tmp_path / "pecp-test.sqlite3")
     return PECPRuntime(EmergenceLayer(agents, max_parallel=2), GovernanceKernel(contract), store)
 
@@ -65,7 +68,8 @@ async def test_parallel_emergence_governance_and_memory_integration(tmp_path):
     assert report.approved == 2
     assert report.rejected == 0
     assert len(await runtime.store.retrieve("async", limit=10)) >= 1
-    assert await runtime.store.verify_audit() == (True, 5)\n    assert len(await runtime.store.recent_history()) == 1
+    assert await runtime.store.verify_audit() == (True, 5)
+    assert len(await runtime.store.recent_history()) == 1
 
 
 @pytest.mark.asyncio
