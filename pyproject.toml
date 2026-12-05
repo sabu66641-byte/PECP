@@ -4,15 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pecp"
-version = "0.1.0"
-description = "Reference scaffold for the Perpetual Emergent Control Protocol"
+version = "0.2.0"
+description = "Perpetual Emergence Control Protocol: governed continuous adaptation runtime"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
 authors = [{ name = "PECP contributors" }]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+pecp-demo = "pecp.demo:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -20,3 +23,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+asyncio_mode = "auto"
