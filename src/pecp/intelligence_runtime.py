@@ -159,6 +159,14 @@ class PECPIntelligenceRuntime:
             raise ValueError("new skills must enter as candidates")
         self.memory.add_skill(skill)
 
+    def induce_skill_from_experience(
+        self, episode_ids: Sequence[str], *, skill_id: str, name: str,
+        description: str, domain: str,
+    ) -> ProceduralSkill:
+        return self.memory.induce_skill_from_episodes(
+            episode_ids,skill_id=skill_id,name=name,description=description,domain=domain
+        )
+
     def approve_skill(self,skill_id:str,*,governance_receipt:str)->None:
         self.memory.authorize_skill(skill_id,authorization_ref=governance_receipt)
 
