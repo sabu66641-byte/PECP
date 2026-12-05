@@ -113,3 +113,29 @@ async def test_provider_failure_does_not_abort_other_agents(tmp_path):
 def test_iteration_bounds_are_validated():
     with pytest.raises(ValueError):
         TaskSpec("loop", "bounded task", iteration=1, max_iterations=1)
+
+
+@pytest.mark.asyncio
+async def test_japanese_memory_retrieval_matches_japanese_terms(tmp_path):
+    class JapaneseProvider:
+        async def generate_json(self, *, system_prompt, user_prompt, max_output_tokens):
+            return {
+                "title": "日本語の記憶検索",
+                "content": "日本語の記憶検索は文字列を正しく抽出して照合します。",
+                "evidence": [{
+                    "uri": "https://docs.python.org/3/library/asyncio.html",
+                    "excerpt": "asyncio documentation",
+                }],
+                "risk_tags": [],
+            }
+
+    runtime = make_runtime(tmp_path, [JapaneseProvider()])
+    task = TaskSpec(
+        task_id="task-ja",
+        objective="日本語の検索と記憶の保持",
+        success_criteria=("記憶検索",),
+    )
+    await runtime.process_task(task)
+    results = await runtime.store.retrieve("記憶検索", limit=10)
+    assert len(results) == 1
+    assert "記憶検索" in results[0]["content"]
