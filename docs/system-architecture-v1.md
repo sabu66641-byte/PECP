@@ -149,3 +149,22 @@ The repository's `docs/development-memory.jsonl` is a version-controlled seed jo
 - All state changes are correlated with proposal IDs and audit records.
 - No self-generated policy change can alter the mission contract.
 - A production rollout must be reversible and must retain the previous known-good memory/policy version.
+## 8. Self-formation subsystem (initial prototype)
+
+The reference runtime now forms a provisional operational self-model tied to the immutable mission identity. It consists of:
+
+- a stable identity anchor and non-self-editable commitments;
+- a capability inventory that distinguishes available, limited, unassessed, disconnected, and unimplemented functions;
+- Beta-prior capability estimates that update only from explicitly verified observations;
+- append-only SQLite snapshots with consecutive generations and mission-identity checks;
+- transparent computational priority signals for curiosity, competence gaps, uncertainty reduction, and runtime-reliability repair;
+- bounded learning-goal candidates, stored against the self-model generation that produced them;
+- self-model and goal context passed to P.A.E.M. explicitly as untrusted data.
+
+The initial runtime evidence is restricted to directly measured orchestration and provider-failure telemetry. It does not infer task competence from proposal acceptance. External task evaluators must supply verified observations before estimates for reasoning, planning, transfer, or other cognitive domains can change.
+
+Every self-generated learning goal is non-executable, limited to one attempt and five minutes by default, and requires P.U.C.M. governance. Goal generation does not create permission to run tools, modify code, alter the mission, or approve proposals. No self-preservation or privilege-expansion drive is implemented.
+
+The module does not implement biological metabolism, cell-level homeostasis, reproduction, physical embodiment, human emotions, or base-model weight updates. It does not claim subjective consciousness. A detailed taxonomy and research backlog live in [self-formation-and-intelligence.md](self-formation-and-intelligence.md).
+
+The SQLite tables self_model_snapshots and self_learning_goals are append-only at the application boundary. Snapshot generations must be consecutive; mission identity is fixed; identifier reuse with different payloads fails closed; all writes add hash-chained audit events. This is a single-node reference implementation, not a cryptographically isolated production trust boundary.

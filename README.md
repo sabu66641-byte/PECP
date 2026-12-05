@@ -62,6 +62,7 @@ Never commit provider keys. Use a secret manager in deployed environments. API r
 - [Governance kernel and invariants](docs/governance-kernel-v1.md)
 - [Benchmark and evaluation protocol](docs/evaluation-protocol-v1.md)
 - [Chaos–Cosmos research protocol](docs/chaos-cosmos.md)
+- [Human cognition and self-formation research map](docs/self-formation-and-intelligence.md)
 
 ## Current implementation boundary
 
@@ -102,3 +103,9 @@ source reference and validation status in the entry's outcome.
 ## License
 
 No license has been selected. All rights reserved by default.
+
+## Self-formation prototype
+
+The initial self-formation subsystem provides a stable mission-bound identity, a provisional capability model, measured computational drive signals, and bounded learning-goal candidates. Runtime telemetry is recorded as operational evidence; it is not treated as proof of general intelligence. Only explicitly verified observations update capability estimates. Self-generated goals are persisted as unauthorized proposals and are passed to P.A.E.M. as untrusted context. They cannot execute themselves, modify the mission contract, or bypass P.U.C.M.
+
+This is functional self-representation, not a claim of biological life, emotion, subjective experience, or consciousness. The taxonomy, implemented boundaries, research gaps, and evaluation requirements are documented in [docs/self-formation-and-intelligence.md](docs/self-formation-and-intelligence.md).

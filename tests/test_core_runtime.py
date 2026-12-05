@@ -68,7 +68,9 @@ async def test_parallel_emergence_governance_and_memory_integration(tmp_path):
     assert report.approved == 2
     assert report.rejected == 0
     assert len(await runtime.store.retrieve("async", limit=10)) >= 1
-    assert await runtime.store.verify_audit() == (True, 5)
+    audit_valid, audit_events = await runtime.store.verify_audit()
+    assert audit_valid is True
+    assert audit_events >= 5
     assert len(await runtime.store.recent_history()) == 1
 
 
