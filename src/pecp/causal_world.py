@@ -6,9 +6,11 @@ observations for every parent. Observational fit alone is never called causal.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import asdict, dataclass, field
 from typing import Any, Mapping, Sequence
+from pathlib import Path
 
 
 def _finite(value: Any, name: str) -> float:
@@ -279,6 +281,53 @@ class CausalWorldModel:
         total = sum((item.values[target] - mean) ** 2 for item in observations)
         return {"sample_count": len(errors), "rmse": math.sqrt(mse),
                 "r_squared": 1.0 - sum(x*x for x in errors)/total if total > 1e-12 else 0.0}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "parent_graph": {node: list(parents) for node, parents in self.parent_graph.items()},
+            "minimum_interventions_per_parent": self.minimum_interventions_per_parent,
+            "ridge": self.ridge,
+            "observations": [
+                {
+                    "observation_id": item.observation_id,
+                    "values": dict(item.values),
+                    "interventions": dict(item.interventions),
+                    "source_ref": item.source_ref,
+                    "environment_id": item.environment_id,
+                    "randomized": item.randomized,
+                }
+                for item in self.observations
+            ],
+            "report": self.report(),
+        }
+
+    def save(self, path: str | Path) -> None:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False),
+            encoding="utf-8",
+        )
+
+    @classmethod
+    def load(cls, path: str | Path) -> "CausalWorldModel":
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        model = cls(
+            raw["parent_graph"],
+            minimum_interventions_per_parent=raw.get("minimum_interventions_per_parent", 3),
+            ridge=raw.get("ridge", 1e-8),
+        )
+        for item in raw.get("observations", []):
+            model.add_observation(CausalObservation(
+                observation_id=item["observation_id"],
+                values=item["values"],
+                interventions=item.get("interventions", {}),
+                source_ref=item["source_ref"],
+                environment_id=item["environment_id"],
+                randomized=item.get("randomized", False),
+            ))
+        model.fit()
+        return model
 
     def report(self) -> dict[str, Any]:
         return {
