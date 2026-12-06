@@ -237,3 +237,10 @@ deterministic regression suite across all six faculties. The report is persisted
 operational self-model and used to identify the lowest-scoring faculty as a future development
 priority. Its values are internal probe pass rates, not external benchmark rankings or claims
 about general intelligence.
+
+
+## PECP-owned native language model (initial research foundation)
+
+PECP includes an optional, CPU-only character n-gram language-model baseline. It supports explicitly authorized training documents, deterministic train/validation separation, incremental count learning, next-character prediction, bounded unverified text continuation, held-out perplexity evaluation, and portable checkpoints. It requires no external model provider or third-party ML package.
+
+This is an initial research baseline, **not** a Transformer or a general-purpose conversational model. Live user conversations are never ingested automatically, generated text is not trusted knowledge, and the model is not connected to the production dialogue answer path until it passes held-out quality and governance gates. See [Native Language Model](docs/native-language-model.md) for usage, limits, and the neural-model roadmap.
