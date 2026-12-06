@@ -125,3 +125,21 @@ def test_faculty_overview_reports_bounded_implementation_and_not_consciousness(t
     assert len(overview["faculties"]) == 6
     assert all(item["status"] == "implemented_bounded" for item in overview["faculties"].values())
     assert "phenomenal consciousness" in overview["not_claimed"]
+
+
+def test_governance_exposes_pareto_incomparable_options_and_rejects_bad_scores():
+    result = GovernanceMetacognition.decide(
+        [
+            {"id": "high_utility", "utility": 0.9, "risk": 0.3, "evidence": 0.6, "reversible": True},
+            {"id": "high_evidence", "utility": 0.6, "risk": 0.1, "evidence": 0.95, "reversible": True},
+            {"id": "dominated", "utility": 0.5, "risk": 0.4, "evidence": 0.4, "reversible": False},
+            {"id": "invalid", "utility": "not-a-number", "risk": 0.0, "evidence": 1.0, "reversible": True},
+        ],
+        minimum_score=0.0,
+    )
+    frontier = {item["id"] for item in result["pareto_frontier"]}
+    assert "high_utility" in frontier
+    assert "high_evidence" in frontier
+    assert "dominated" not in frontier
+    invalid = next(item for item in result["evaluations"] if item["option"]["id"] == "invalid")
+    assert invalid["status"] == "rejected"

@@ -229,3 +229,38 @@ The mathematical extension adds exact rational single-variable linear equation s
 The reader now reports contextual similarity and semantic relation candidates with explicit ambiguity signals. Memory retrieval includes conceptual candidates and theory candidates but marks them `trusted_fact=false`. Generated creative proposals include alternative explanations and a falsification protocol. The persistent self-state records a compact faculty-state summary. Expensive episode-wide concept/theory mining runs every fifth turn or on explicit request, and candidate-event retrieval is bounded to the latest 2,000 journal events.
 
 The integration record is a governance and observability layer, not a hidden claim of autonomous general reasoning. All candidate knowledge remains untrusted until independently validated.
+
+
+## 12. Goal-directed proof synthesis and measured faculty evolution
+
+The proof kernel now supports bounded backward-chaining proof synthesis for a restricted
+intuitionistic fragment. Supported constructors include assumptions, truth, conjunction,
+implication, disjunction, negation-by-contradiction, modus ponens, disjunction elimination,
+polynomial equality, and pre-verified propositional tautologies. A synthesized proof is never
+trusted solely because the search procedure found it: the existing ProofKernel checker
+independently validates the returned proof tree. The API distinguishes not_proved from
+bounded_out. Universal induction and unrestricted first-order theorem discovery are not
+synthesized automatically.
+
+Understanding tracks antecedent candidates with explicit recency, frequency, and active-goal
+alignment features. A candidate is selected only when both a high ranking strength and a clear
+margin are present. Otherwise PECP preserves ambiguity and requests confirmation. This
+feature ranking is an operational hypothesis, not a full semantic parser.
+
+Memory retrieval uses a hybrid lexical score combining cosine overlap and query-term coverage.
+This score is separate from trust: candidate concepts and theory records remain untrusted even
+when highly relevant. Creative generation uses diversified feature combinations and includes
+alternative explanations, a discriminating test, and a falsification protocol. These operations
+generate research candidates, not facts.
+
+Governance decision output includes a Pareto frontier so non-dominated trade-offs remain
+visible rather than being hidden by a single weighted score. Hard constraints still take
+precedence over all utility calculations.
+
+PECPRuntime.run_capability_assessment() runs a fixed suite of isolated deterministic probes
+across all six faculties. The suite uses a fresh in-memory PECP instance, writes only the
+aggregate result to the active runtime, and persists compact per-faculty pass rates in the
+operational self-model. Subsequent cognitive cycles surface the lowest measured faculty as
+a development priority. These are internal regression-probe pass rates, not external benchmark
+rankings, population comparisons, or evidence of general intelligence. A low score prioritizes
+engineering work; it does not authorize autonomous source changes or bypass governance.

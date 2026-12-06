@@ -487,6 +487,220 @@ class ProofKernel:
             return {"status": "not_proved", "statement": formula, "reason": str(exc), "proof": None}
 
 
+    def prove_goal(
+        self,
+        goal: dict,
+        assumptions: list[dict] | None = None,
+        *,
+        max_depth: int = 18,
+        max_nodes: int = 512,
+    ) -> dict:
+        """Synthesize a bounded proof and independently check the resulting proof tree."""
+        if (
+            isinstance(max_depth, bool) or not isinstance(max_depth, int)
+            or not 1 <= max_depth <= 64
+            or isinstance(max_nodes, bool) or not isinstance(max_nodes, int)
+            or not 1 <= max_nodes <= 4096
+        ):
+            raise ValueError("proof_search_budget_out_of_range")
+        context = list(assumptions or [])
+        try:
+            self.validate_formula(goal)
+            for item in context:
+                self.validate_formula(item)
+        except (ValueError, TypeError, KeyError, SyntaxError) as exc:
+            return {"status": "unsupported_or_invalid", "reason": str(exc), "proof": None}
+
+        class SearchLimit(Exception):
+            pass
+
+        expanded = 0
+        active: set[str] = set()
+        memo: dict[str, dict | None] = {}
+
+        def state_key(target: dict, environment: list[dict]) -> str:
+            return json.dumps(
+                {"goal": target, "assumptions": environment},
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+
+        def search(target: dict, environment: list[dict], depth: int) -> dict | None:
+            nonlocal expanded
+            expanded += 1
+            if expanded > max_nodes or depth > max_depth:
+                raise SearchLimit()
+            key = state_key(target, environment)
+            if key in memo:
+                return memo[key]
+            if key in active:
+                return None
+            active.add(key)
+            result: dict | None = None
+            try:
+                if target in environment:
+                    result = {"rule": "assumption", "formula": target}
+                else:
+                    op = target.get("op")
+                    if op == "true":
+                        result = {"rule": "true_intro"}
+                    elif op == "logic_tautology":
+                        table = self.propositional_engine.truth_table(target.get("expression", ""))
+                        if table.get("status") == "evaluated" and table.get("classification") == "tautology":
+                            result = {"rule": "truth_table", "expression": target["expression"]}
+                    elif op == "eq":
+                        if PolynomialNormalizer.normalize(target["left"]) == PolynomialNormalizer.normalize(target["right"]):
+                            result = {"rule": "arith_eq", "formula": target}
+                    elif op == "and" and len(target.get("args", [])) == 2:
+                        left = search(target["args"][0], environment, depth + 1)
+                        if left is not None:
+                            right = search(target["args"][1], environment, depth + 1)
+                            if right is not None:
+                                result = {"rule": "and_intro", "left": left, "right": right}
+                    elif op == "implies":
+                        antecedent = target["left"]
+                        consequent = target["right"]
+                        body = search(consequent, environment + [antecedent], depth + 1)
+                        if body is not None:
+                            result = {
+                                "rule": "implies_intro",
+                                "assumption": antecedent,
+                                "proof": body,
+                            }
+                    elif op == "or" and len(target.get("args", [])) == 2:
+                        left_goal, right_goal = target["args"]
+                        left = search(left_goal, environment, depth + 1)
+                        if left is not None:
+                            result = {"rule": "or_intro_left", "proof": left, "other": right_goal}
+                        else:
+                            right = search(right_goal, environment, depth + 1)
+                            if right is not None:
+                                result = {"rule": "or_intro_right", "proof": right, "other": left_goal}
+                    elif op == "not":
+                        contradiction = search(
+                            {"op": "false"},
+                            environment + [target["arg"]],
+                            depth + 1,
+                        )
+                        if contradiction is not None:
+                            result = {
+                                "rule": "not_intro",
+                                "assumption": target["arg"],
+                                "proof": contradiction,
+                            }
+
+                    if result is None and target.get("op") == "false":
+                        for item in environment:
+                            if item.get("op") == "not" and item.get("arg") in environment:
+                                result = {
+                                    "rule": "contradiction",
+                                    "left": {"rule": "assumption", "formula": item["arg"]},
+                                    "right": {"rule": "assumption", "formula": item},
+                                }
+                                break
+                            negated = {"op": "not", "arg": item}
+                            if negated in environment:
+                                result = {
+                                    "rule": "contradiction",
+                                    "left": {"rule": "assumption", "formula": item},
+                                    "right": {"rule": "assumption", "formula": negated},
+                                }
+                                break
+
+                    if result is None:
+                        for item in environment:
+                            item_op = item.get("op")
+                            if item_op == "false":
+                                result = {
+                                    "rule": "false_elim",
+                                    "proof": {"rule": "assumption", "formula": item},
+                                    "conclusion": target,
+                                }
+                                break
+                            if item_op == "and" and len(item.get("args", [])) == 2:
+                                if target == item["args"][0]:
+                                    result = {
+                                        "rule": "and_elim_left",
+                                        "proof": {"rule": "assumption", "formula": item},
+                                    }
+                                    break
+                                if target == item["args"][1]:
+                                    result = {
+                                        "rule": "and_elim_right",
+                                        "proof": {"rule": "assumption", "formula": item},
+                                    }
+                                    break
+                            if item_op == "implies" and item.get("right") == target:
+                                antecedent_proof = search(item["left"], environment, depth + 1)
+                                if antecedent_proof is not None:
+                                    result = {
+                                        "rule": "implies_elim",
+                                        "implication": {"rule": "assumption", "formula": item},
+                                        "argument": antecedent_proof,
+                                    }
+                                    break
+                            if item_op == "or" and len(item.get("args", [])) == 2:
+                                left_assumption, right_assumption = item["args"]
+                                left_case = search(target, environment + [left_assumption], depth + 1)
+                                if left_case is None:
+                                    continue
+                                right_case = search(target, environment + [right_assumption], depth + 1)
+                                if right_case is not None:
+                                    result = {
+                                        "rule": "or_elim",
+                                        "disjunction": {"rule": "assumption", "formula": item},
+                                        "left_case": left_case,
+                                        "right_case": right_case,
+                                    }
+                                    break
+                memo[key] = result
+                return result
+            finally:
+                active.discard(key)
+
+        try:
+            proof = search(goal, context, 0)
+            if proof is None:
+                return {
+                    "status": "not_proved",
+                    "reason": "no_derivation_found_within_supported_fragment",
+                    "proof": None,
+                    "search": {"expanded_nodes": expanded, "max_nodes": max_nodes, "max_depth": max_depth},
+                }
+            verification = self.check(proof, context)
+            if verification.get("conclusion") != goal:
+                return {
+                    "status": "rejected",
+                    "reason": "synthesized_proof_conclusion_mismatch",
+                    "proof": None,
+                    "search": {"expanded_nodes": expanded},
+                }
+            return {
+                "status": "proved",
+                "statement": goal,
+                "proof": proof,
+                "verification": verification,
+                "search": {"expanded_nodes": expanded, "max_nodes": max_nodes, "max_depth": max_depth},
+                "method": "bounded_backward_chaining_with_independent_kernel_check",
+                "scope": "restricted intuitionistic propositional and polynomial-equality fragment",
+            }
+        except SearchLimit:
+            return {
+                "status": "bounded_out",
+                "reason": "proof_search_budget_exhausted",
+                "proof": None,
+                "search": {"expanded_nodes": expanded, "max_nodes": max_nodes, "max_depth": max_depth},
+            }
+        except (ValueError, TypeError, KeyError, SyntaxError) as exc:
+            return {
+                "status": "rejected",
+                "reason": str(exc),
+                "proof": None,
+                "search": {"expanded_nodes": expanded},
+            }
+
+
 class FiniteConstraintSolver:
     """Bounded exhaustive constraint solver with a non-evaluating expression interpreter."""
 
@@ -641,6 +855,51 @@ class LongContextManager:
             "boundary": "Patterns are candidate semantic frames and require contextual validation.",
         }
 
+    @staticmethod
+    def _rank_referents(
+        messages: list[dict],
+        active_goals: list[str] | None = None,
+        *,
+        limit: int = 8,
+    ) -> list[dict]:
+        """Rank candidate antecedents using transparent salience features."""
+        recent = messages[-8:]
+        if not recent:
+            return []
+        counts: Counter = Counter()
+        last_seen: dict[str, int] = {}
+        origins: dict[str, str] = {}
+        goal_terms = set(_tokens(" ".join(str(item) for item in (active_goals or []))))
+        stop = {"this", "that", "they", "them", "with", "from", "into", "then", "there"}
+        for index, message in enumerate(recent):
+            terms = message.get("tokens") or _tokens(message.get("text", ""))
+            for term in set(str(value) for value in terms):
+                if len(term) < 2 or term.casefold() in stop:
+                    continue
+                counts[term] += 1
+                last_seen[term] = index
+                origins[term] = str(message.get("message_id", ""))
+        if not counts:
+            return []
+        peak = max(counts.values())
+        ranked = []
+        total = len(recent)
+        for term, count in counts.items():
+            recency = (last_seen[term] + 1) / total
+            frequency = count / peak
+            goal_alignment = 1.0 if term in goal_terms else 0.0
+            score = 0.60 * recency + 0.25 * frequency + 0.15 * goal_alignment
+            ranked.append({
+                "term": term,
+                "ranking_strength": round(score, 4),
+                "recency": round(recency, 4),
+                "frequency": count,
+                "goal_aligned": bool(goal_alignment),
+                "source_message_id": origins[term],
+            })
+        ranked.sort(key=lambda item: (-item["ranking_strength"], -item["frequency"], item["term"]))
+        return ranked[:limit]
+
     def state(self, session_id: str) -> dict:
         events = [
             event["payload"] for event in self.kernel.read_events()
@@ -712,7 +971,20 @@ class LongContextManager:
         }
         self.kernel._append("cognitive_context_updated", payload, "PECP")
         pronouns = [word for word in ("それ", "これ", "あれ", "それら", "これら", "it", "this", "that", "they") if word in source.casefold()]
-        antecedents = previous["referents"][-8:] if pronouns else []
+        antecedent_details = self._rank_referents(
+            previous["messages"], previous["active_goals"], limit=8
+        ) if pronouns else []
+        antecedents = [item["term"] for item in antecedent_details]
+        top = antecedent_details[0] if antecedent_details else None
+        margin = (
+            top["ranking_strength"] - antecedent_details[1]["ranking_strength"]
+            if top and len(antecedent_details) > 1
+            else (top["ranking_strength"] if top else 0.0)
+        )
+        selected = (
+            top["term"] if top and top["ranking_strength"] >= 0.82 and margin >= 0.18
+            else None
+        )
         return {
             **payload,
             "messages": messages,
@@ -720,8 +992,14 @@ class LongContextManager:
             "coreference_hypothesis": {
                 "pronouns_detected": pronouns,
                 "candidate_antecedents": antecedents,
-                "resolved": bool(pronouns and antecedents),
-                "confidence": 0.35 if pronouns and antecedents else 0.0,
+                "candidate_details": antecedent_details,
+                "selected_candidate": selected,
+                "resolved": selected is not None,
+                "requires_confirmation": bool(pronouns) and selected is None,
+                "ranking_method": "recency_frequency_goal_alignment",
+                "confidence": None,
+                "ranking_strength": top["ranking_strength"] if top else 0.0,
+                "interpretation": "ranked_hypotheses_not_semantic_proof",
             },
             "semantic_frame": {
                 "entities": tokens[:32],

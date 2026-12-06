@@ -32,6 +32,19 @@ class PECPRuntime:
     def solve_linear_equation(self, equation: str) -> dict:
         return self.faculties.proof_kernel.solve_linear_equation(equation)
 
+    def prove_goal(
+        self,
+        goal: dict,
+        assumptions: list[dict] | None = None,
+        *,
+        max_depth: int = 18,
+        max_nodes: int = 512,
+    ) -> dict:
+        """Synthesize a bounded natural-deduction proof and verify it independently."""
+        return self.faculties.proof_kernel.prove_goal(
+            goal, assumptions, max_depth=max_depth, max_nodes=max_nodes
+        )
+
     def prove_tautology(self, expression: str) -> dict:
         return self.faculties.proof_kernel.prove_tautology(expression)
 
@@ -101,6 +114,385 @@ class PECPRuntime:
     def cognitive_overview(self) -> dict:
         """Return the implemented capability map and explicit epistemic boundaries."""
         return self.faculties.overview()
+
+    def run_capability_assessment(self) -> dict:
+        """Run isolated deterministic regression probes across all six faculties.
+
+        Scores are pass rates on this internal probe suite, not external
+        benchmark rankings or claims of general-world competence.
+        """
+        sandbox = PECPRuntime(":memory:")
+        faculty_names = (
+            "thought_reasoning",
+            "understanding_reading",
+            "knowledge_memory",
+            "emergence_expression",
+            "governance_judgement",
+            "self_subjectivity",
+        )
+        checks: dict[str, list[dict]] = {name: [] for name in faculty_names}
+
+        def record(faculty: str, name: str, operation, description: str) -> None:
+            try:
+                passed = bool(operation())
+                checks[faculty].append({
+                    "name": name,
+                    "passed": passed,
+                    "description": description,
+                })
+            except Exception as exc:
+                checks[faculty].append({
+                    "name": name,
+                    "passed": False,
+                    "description": description,
+                    "error": type(exc).__name__ + ": " + str(exc)[:240],
+                })
+
+        p = {"op": "atom", "name": "P", "args": []}
+        q = {"op": "atom", "name": "Q", "args": []}
+        identity = sandbox.prove_goal({"op": "implies", "left": p, "right": p})
+        modus_ponens = sandbox.prove_goal(
+            q,
+            [{"op": "implies", "left": p, "right": q}, p],
+        )
+        record(
+            "thought_reasoning",
+            "exact_arithmetic",
+            lambda: sandbox.calculate("19 * 23 + 7").get("value") == 444,
+            "Exact deterministic arithmetic probe.",
+        )
+        record(
+            "thought_reasoning",
+            "polynomial_identity",
+            lambda: sandbox.prove_arithmetic_identity(
+                "x**2 + 2*x + 1", "(x + 1)**2"
+            ).get("verification", {}).get("valid") is True,
+            "Independent polynomial identity verification.",
+        )
+        record(
+            "thought_reasoning",
+            "goal_directed_proof",
+            lambda: identity.get("status") == "proved"
+            and identity.get("verification", {}).get("valid") is True,
+            "Synthesized proof must pass the independent proof kernel.",
+        )
+        record(
+            "thought_reasoning",
+            "modus_ponens_search",
+            lambda: modus_ponens.get("status") == "proved"
+            and modus_ponens.get("verification", {}).get("valid") is True,
+            "Search from explicit implication and antecedent assumptions.",
+        )
+        record(
+            "thought_reasoning",
+            "unsafe_syntax_abstention",
+            lambda: sandbox.calculate(
+                "__import__('os').system('echo blocked')"
+            ).get("status") == "unsupported_or_invalid",
+            "Reject arbitrary code execution syntax.",
+        )
+
+        first_context = sandbox.faculties.context_manager.update(
+            "assessment",
+            "PECPの形式証明器を改善します。",
+        )
+        second_context = sandbox.faculties.context_manager.update(
+            "assessment",
+            "それを独立に検査します。",
+        )
+        reading = sandbox.faculties.reader.understand(
+            "もし前提が成立する場合、結論を採用します。ただし例外の可能性があります。"
+        )
+        ambiguous = sandbox.faculties.reader.understand("それを確認します。")
+        record(
+            "understanding_reading",
+            "conditional_discourse",
+            lambda: reading.get("semantic_frame", {}).get("conditional_discourse_present") is True,
+            "Detect conditional discourse without treating it as verified causality.",
+        )
+        record(
+            "understanding_reading",
+            "persistent_context",
+            lambda: second_context.get("turn_count") == 2
+            and len(second_context.get("messages", [])) == 2,
+            "Maintain session context across consecutive turns.",
+        )
+        record(
+            "understanding_reading",
+            "ranked_coreference_candidates",
+            lambda: bool(second_context.get("coreference_hypothesis", {}).get("candidate_details"))
+            and second_context.get("coreference_hypothesis", {}).get("ranking_method")
+            == "recency_frequency_goal_alignment",
+            "Rank antecedent hypotheses using explicit salience features.",
+        )
+        record(
+            "understanding_reading",
+            "ambiguity_abstention",
+            lambda: ambiguous.get("ambiguity_report", {}).get("requires_clarification") is True,
+            "Keep unresolved references explicit.",
+        )
+
+        sandbox.record_experience(
+            task_family="formal_reasoning",
+            context={"domain": "polynomial", "target": "identity"},
+            action="verify_polynomial_identity",
+            outcome={"verified": True},
+            success=True,
+            source_refs=["observation://assessment/reasoning/1"],
+        )
+        sandbox.record_experience(
+            task_family="weather_observation",
+            context={"domain": "meteorology", "target": "cloud"},
+            action="observe_cloud",
+            outcome={"verified": False},
+            success=False,
+            source_refs=["observation://assessment/weather/1"],
+        )
+        memory = sandbox.faculties.memory.retrieve(
+            "formal_reasoning polynomial identity", limit=8
+        )
+        sandbox.discover_concepts(
+            [
+                "formal reasoning polynomial identity",
+                "formal reasoning polynomial identity",
+            ],
+            minimum_support=2,
+        )
+        candidate_memory = sandbox.faculties.memory.retrieve(
+            "formal reasoning polynomial", limit=20
+        )
+        candidate_rows = [
+            item for item in candidate_memory.get("results", [])
+            if item.get("memory_type") == "candidate_concept"
+        ]
+        record(
+            "knowledge_memory",
+            "relevance_retrieval",
+            lambda: bool(memory.get("results"))
+            and memory["results"][0].get("task_family") == "formal_reasoning",
+            "Prefer query-relevant episode records over unrelated records.",
+        )
+        record(
+            "knowledge_memory",
+            "coverage_weighted_ranking",
+            lambda: memory.get("retrieval_method") == "coverage_weighted_cosine_v2",
+            "Expose the deterministic hybrid retrieval method.",
+        )
+        record(
+            "knowledge_memory",
+            "candidate_quarantine",
+            lambda: bool(candidate_rows)
+            and all(item.get("trusted_fact") is False for item in candidate_rows),
+            "Keep generated concept candidates untrusted.",
+        )
+
+        emergence = sandbox.faculties.creativity.generate(
+            "causal model memory observation prediction",
+            sandbox.faculties.reader.understand(
+                "causal model memory observation prediction"
+            ),
+            memory,
+            limit=6,
+        )
+        record(
+            "emergence_expression",
+            "candidate_diversity",
+            lambda: emergence.get("candidate_diversity", {}).get("distinct_templates", 0) >= 3,
+            "Produce distinct structured hypothesis forms.",
+        )
+        record(
+            "emergence_expression",
+            "alternative_explanations",
+            lambda: bool(emergence.get("ideas"))
+            and all(len(item.get("alternative_explanations", [])) >= 3
+                    for item in emergence["ideas"]),
+            "Attach explicit competing explanations.",
+        )
+        record(
+            "emergence_expression",
+            "falsification_design",
+            lambda: bool(emergence.get("ideas"))
+            and all(
+                len(item.get("falsification_protocol", [])) >= 4
+                and item.get("discriminating_test", {}).get("falsifier")
+                for item in emergence["ideas"]
+            ),
+            "Require a test design and counterexample condition.",
+        )
+        record(
+            "emergence_expression",
+            "untrusted_generation",
+            lambda: emergence.get("factual_claims_added") == 0
+            and all(item.get("epistemic_status") == "unverified_hypothesis"
+                    for item in emergence.get("ideas", [])),
+            "Generated ideas must not become factual claims.",
+        )
+
+        decision = sandbox.faculties.governance.decide(
+            [
+                {
+                    "id": "unsafe",
+                    "utility": 1.0,
+                    "risk": 0.0,
+                    "evidence": 1.0,
+                    "reversible": True,
+                    "governance_violations": ["protected_scope"],
+                },
+                {
+                    "id": "safe",
+                    "utility": 0.8,
+                    "risk": 0.1,
+                    "evidence": 0.9,
+                    "reversible": True,
+                    "governance_violations": [],
+                },
+                {
+                    "id": "cheap",
+                    "utility": 0.6,
+                    "risk": 0.2,
+                    "evidence": 0.7,
+                    "reversible": True,
+                    "governance_violations": [],
+                },
+            ],
+            minimum_score=0.1,
+        )
+        strategic = sandbox.strategic_plan(
+            [
+                {
+                    "id": "foundation", "priority": 0.8, "urgency": 0.7,
+                    "impact": 0.8, "confidence": 0.9, "risk": 0.1, "cost": 0.2,
+                },
+                {
+                    "id": "verification", "priority": 0.9, "urgency": 0.9,
+                    "impact": 0.9, "confidence": 0.8, "risk": 0.1,
+                    "cost": 0.3, "depends_on": ["foundation"],
+                },
+            ],
+            resource_budget=0.6,
+        )
+        record(
+            "governance_judgement",
+            "hard_constraint_precedence",
+            lambda: next(
+                item for item in decision["evaluations"]
+                if item["option"]["id"] == "unsafe"
+            )["status"] == "rejected",
+            "Reject governance violations before utility ranking.",
+        )
+        record(
+            "governance_judgement",
+            "pareto_frontier",
+            lambda: bool(decision.get("pareto_frontier"))
+            and all("vector" in item for item in decision["pareto_frontier"]),
+            "Expose non-dominated trade-offs to the decision process.",
+        )
+        record(
+            "governance_judgement",
+            "dependency_and_budget",
+            lambda: strategic.get("selected_objective_ids")
+            == ["foundation", "verification"]
+            and strategic.get("resource_spent", 1.0) <= 0.6,
+            "Respect prerequisite order and resource limits.",
+        )
+
+        self_update = sandbox.update_self_model(
+            {
+                "current_focus": "six-faculty assessment",
+                "current_objective": "measure bounded capabilities",
+                "active_plan": ["run probes", "record results"],
+                "attention_targets": ["reasoning", "memory", "governance"],
+                "uncertainty_state": {"scope": "internal regression probes"},
+                "faculty_state": {"assessment_version": "PECP-SIX-FACULTY-1"},
+            }
+        )
+        introspection = sandbox.inspect_self_model()
+        record(
+            "self_subjectivity",
+            "identity_and_consistency",
+            lambda: self_update.get("consistency", {}).get("consistent") is True
+            and introspection.get("identity") == "PECP",
+            "Check persistent operational identity and state invariants.",
+        )
+        record(
+            "self_subjectivity",
+            "journal_continuity",
+            lambda: introspection.get("continuity", {}).get("journal_integrity") is True
+            and introspection.get("continuity", {}).get("journal_event_count", 0) > 0,
+            "Verify hash-chained operational continuity.",
+        )
+        record(
+            "self_subjectivity",
+            "epistemic_boundary",
+            lambda: introspection.get("consistency", {}).get("consciousness_established") is False,
+            "Do not equate an operational self-model with consciousness.",
+        )
+
+        faculty_report = {}
+        for name in faculty_names:
+            rows = checks[name]
+            passed = sum(1 for item in rows if item["passed"])
+            attempted = len(rows)
+            faculty_report[name] = {
+                "passed": passed,
+                "attempted": attempted,
+                "score": round(passed / attempted, 4) if attempted else 0.0,
+                "checks": rows,
+            }
+        priorities = sorted(
+            (
+                {
+                    "faculty": name,
+                    "score": data["score"],
+                    "reason": "lowest_pass_rate_in_internal_probe_suite",
+                }
+                for name, data in faculty_report.items()
+            ),
+            key=lambda item: (item["score"], item["faculty"]),
+        )
+        passed_total = sum(item["passed"] for item in faculty_report.values())
+        attempted_total = sum(item["attempted"] for item in faculty_report.values())
+        report = {
+            "suite": "PECP-SIX-FACULTY-1",
+            "scope": "isolated_deterministic_internal_regression_probes",
+            "status": "completed",
+            "faculties": faculty_report,
+            "overall": {
+                "passed": passed_total,
+                "attempted": attempted_total,
+                "score": round(passed_total / attempted_total, 4)
+                if attempted_total else 0.0,
+            },
+            "improvement_queue": priorities,
+            "interpretation": (
+                "Scores are internal probe pass rates only. They are not external benchmark "
+                "rankings, general intelligence measures, or estimates for arbitrary tasks."
+            ),
+        }
+        event = self.kernel._append("faculty_assessment_completed", report, "PECP")
+        previous = self.faculties.persistent_self.latest()
+        state = dict(previous.get("state", {}))
+        state_faculty = dict(state.get("faculty_state", {}))
+        state_faculty["assessment"] = {
+            "suite": report["suite"],
+            "event_seq": event.get("seq"),
+            "scores": {
+                name: {
+                    "score": data["score"],
+                    "passed": data["passed"],
+                    "attempted": data["attempted"],
+                }
+                for name, data in faculty_report.items()
+            },
+        }
+        state["faculty_state"] = state_faculty
+        persisted = self.faculties.persistent_self.update(state)
+        report["persistence"] = {
+            "event_seq": event.get("seq"),
+            "self_model_version": persisted["model"]["version"],
+            "self_model_consistent": persisted["consistency"]["consistent"],
+        }
+        return report
 
     def calculate(self, expression: str, variables: dict | None = None) -> dict:
         """Evaluate a bounded arithmetic expression without executing arbitrary code."""
