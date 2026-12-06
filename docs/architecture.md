@@ -342,3 +342,29 @@ If no adapter is registered, PECP performs no external observation. A self-gener
 agenda cannot manufacture outside-world evidence. The environment boundary remains
 explicit, and a continuous process can become actively self-directed only in
 domains for which a suitable observation adapter has been provided.
+
+
+## 13. Cross-faculty integration of continuous learning
+
+The incremental learner is not an isolated reporting module. PECP's cognitive
+architecture receives its measured state during every six-faculty processing cycle:
+
+- **Knowledge and memory** exposes the current experience model, task-family coverage,
+  and forecast quality alongside episodic and semantic recall.
+- **Emergence and expression** receives the uncertainty-driven observation agenda;
+  it can surface what needs to be measured next rather than only recombining old text.
+- **Governance and judgement** receives calibration and drift signals, adds an explicit
+  investigation action when outcome distributions change, and retains advisory-only
+  recommendations.
+- **Self and operational perspective** stores a compact, measured summary of scored
+  episodes, task-family coverage, Brier score, drift count, and agenda size.
+- **Thought and reasoning** can use the resulting evidence and governance actions
+  as constraints on later problem decomposition and planning.
+- **Understanding and reading** supplies the structured context that the experience
+  learner uses to distinguish task conditions.
+
+Every recorded measured experience refreshes the operational self-model. The refresh
+is idempotent: a journal-only change or repeated idle cycle does not create an
+additional self-model event unless the learning metrics or agenda actually change.
+This links emergence, memory, judgement, and self-continuity without allowing the
+learner to mark its own hypotheses as trusted facts.
