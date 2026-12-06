@@ -33,6 +33,8 @@ def test_catalog_describes_only_official_public_metadata_sources_without_network
 
 def test_federated_adapter_collects_and_deduplicates_provider_metadata(monkeypatch):
     monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
     monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
     for name in public_sources.PROVIDERS:
         monkeypatch.setitem(public_sources.PROVIDERS, name, _fake_provider(name))
@@ -54,6 +56,8 @@ def test_federated_adapter_collects_and_deduplicates_provider_metadata(monkeypat
 
 def test_federated_adapter_reports_partial_provider_failure(monkeypatch):
     monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
     monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
 
     def broken(query, limit, timeout=8.0):
@@ -89,6 +93,8 @@ def test_federated_adapter_rejects_missing_query_before_network(monkeypatch):
 
 def test_runtime_explicit_public_research_observation_updates_online_learning(tmp_path, monkeypatch):
     monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
     monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
     monkeypatch.setitem(public_sources.PROVIDERS, "openalex", _fake_provider("openalex"))
     monkeypatch.setitem(public_sources.PROVIDERS, "crossref", _fake_provider("crossref"))
@@ -109,6 +115,8 @@ def test_runtime_explicit_public_research_observation_updates_online_learning(tm
 
 def test_runtime_does_not_learn_when_every_public_provider_is_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
     monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
 
     def broken(query, limit, timeout=8.0):
