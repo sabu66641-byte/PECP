@@ -22,6 +22,10 @@ DEFAULT_LIMIT = 5
 MAX_QUERY_LENGTH = 300
 MAX_RESPONSE_BYTES = 2_000_000
 
+# Process-local pacing for public services with strict shared rate limits.
+_PROVIDER_INTERVALS = {"openalex": 0.2, "crossref": 1.1, "arxiv": 3.1, "github": 1.1}
+_PROVIDER_LAST_REQUEST: dict[str, float] = {}
+
 
 class PublicSourceError(RuntimeError):
     """A public metadata provider could not be queried safely."""
@@ -183,9 +187,12 @@ class FederatedPublicResearchAdapter:
         all_records: list[dict] = []
         provider_reports: dict[str, dict] = {}
         source_refs: list[str] = []
-        for index, provider in enumerate(self.providers):
-            if index:
-                time.sleep(0.15)
+        for provider in self.providers:
+            interval = _PROVIDER_INTERVALS.get(provider, 1.0)
+            elapsed = time.monotonic() - _PROVIDER_LAST_REQUEST.get(provider, 0.0)
+            if elapsed < interval:
+                time.sleep(interval - elapsed)
+            _PROVIDER_LAST_REQUEST[provider] = time.monotonic()
             try:
                 fetcher = PROVIDERS[provider]
                 # Each provider applies its own bounded response size and timeout.
@@ -194,7 +201,7 @@ class FederatedPublicResearchAdapter:
                 all_records.extend(records)
                 provider_reports[provider] = {"status": "ok", "result_count": len(records)}
                 digest = hashlib.sha256((provider + query + observed_at).encode()).hexdigest()[:20]
-                source_refs.append("observation://public-research/" + provider + "/" + digest)
+                source_refs.append(url + "#pecp_observed_at=" + digest)
                 provider_reports[provider]["query_url"] = url
             except Exception as exc:
                 provider_reports[provider] = {
