@@ -21,7 +21,7 @@ jobs:
       - name: Checkout PECP
         uses: actions/checkout@v4
         with:
-          ref: work/pecp-unified-autonomous-core
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -47,4 +47,4 @@ jobs:
             exit 0
           fi
           git commit -m "chore(pecp): record internal self-development cycle"
-          git push origin HEAD:work/pecp-unified-autonomous-core
+          git push origin HEAD:${{ github.ref_name }}
