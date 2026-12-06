@@ -83,3 +83,51 @@ The learner cannot discover changes for which no source provides observations.
 The former chronological holdout skill miner is now an explicit secondary audit
 through PECPRuntime.validate_batch_skills(), not a required step in each continuity
 cycle. This keeps full-history batch fitting out of the ordinary online update path.
+
+
+## Active observation adapters
+
+PECP can turn its bounded uncertainty agenda into real, measured experiences through
+operator-registered observation adapters. An adapter must declare its ID and the
+task families it supports, then implement a synchronous `observe(request)` method.
+Registration is explicit dependency injection; PECP does not dynamically load
+adapters, generate adapter code, or grant them permission to execute proposed actions.
+
+The runtime requests a sample for a specific task family, context condition, and
+action that needs measurement. The adapter returns the measured context/outcome,
+a boolean success measurement, the exact requested action, and one or more
+traceable source references. PECP validates the shape and provenance, rejects
+duplicate references in the retained episode window, then records the observation
+through the normal journal and updates its incremental learner immediately.
+
+The normal continuous runner invokes this path only when at least one adapter has
+been explicitly registered. No registered adapter means no external action or
+network activity. Adapters are trusted operator-supplied code: their `observe`
+method must be passive, bounded, and side-effect-free. The runtime does not
+execute an action proposed by the learner. Persistence and journal-integrity
+failures propagate rather than being disguised as adapter errors.
+
+Example adapter:
+
+```python
+class LocalMetricsObserver:
+    adapter_id = "local_metrics"
+    task_families = {"service_health"}
+
+    def observe(self, request):
+        # Read pre-authorized, already collected metrics only.
+        return {
+            "action": request["action_to_measure"],
+            "context": {"region": request["context_condition"]["region"]},
+            "outcome": {"latency_ms": 125},
+            "success": True,
+            "source_refs": ["observation://metrics/sample-unique-id"],
+        }
+
+runtime.register_observation_adapter(LocalMetricsObserver())
+runtime.run_once()
+```
+
+The sample reference must be unique per observation. This interface enables
+self-directed evidence collection when a suitable adapter exists; it does not
+create outside-world awareness in the absence of an observation source.
