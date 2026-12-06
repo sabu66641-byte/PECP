@@ -368,3 +368,31 @@ is idempotent: a journal-only change or repeated idle cycle does not create an
 additional self-model event unless the learning metrics or agenda actually change.
 This links emergence, memory, judgement, and self-continuity without allowing the
 learner to mark its own hypotheses as trusted facts.
+
+
+## 14. Bounded multi-feature prediction with FTRL-Proximal
+
+Alongside the context/action Beta-Binomial counters, PECP now maintains a sparse
+FTRL-Proximal logistic model. Each scored experience makes one prequential
+gradient update after its forecast has been recorded. The feature vector includes
+task family, action, categorical context, action-context interactions, and bounded
+numeric features. Stable BLAKE2 hashing maps tokens into a fixed 16,384-slot feature
+space, so model memory is bounded and restart replay is deterministic.
+
+FTRL predictions are enabled only after the model has received at least 40 scored
+updates and the requested task-family/action has at least 12 observations. Before
+that threshold, PECP uses its narrower Beta-Binomial estimate or abstains. The FTRL
+model is used for outcome forecasting, including context combinations not previously
+seen exactly; action recommendations continue to require the separate
+uncertainty-aware comparative evidence gate.
+
+Forecasts are stored before the corresponding outcome is applied. Per-method Brier
+scores are reported so the FTRL predictor can be checked against the categorical
+backoff rather than assumed better. The model is rebuilt deterministically from
+the append-only journal after a restart; it does not retrain a neural base model or
+run a historical batch optimization pass.
+
+This model remains a bounded predictive association learner. It does not prove
+causality, solve arbitrary tasks, or autonomously execute actions. Numeric features
+are clipped/quantized, identifiers are excluded by the context feature extractor,
+and the fixed hash space places an explicit ceiling on its representation capacity.
