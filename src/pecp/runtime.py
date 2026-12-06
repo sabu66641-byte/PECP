@@ -565,6 +565,15 @@ class PECPRuntime:
             }
 
         agenda = self.online_learner.propose_next_observations(limit=10)
+        if not agenda:
+            return {
+                "status": "no_observation_agenda",
+                "agenda_size": 0,
+                "collected": 0,
+                "results": [],
+                "adapter_registry": registry,
+                "authority": "passive_observation_only",
+            }
         results = []
         collected = 0
         seen_refs = {
@@ -844,6 +853,8 @@ class PECPRuntime:
         report["active_observations"] = self.run_active_observation_cycle(
             max_observations=max_observations
         )
+        if report["active_observations"].get("collected", 0) > 0:
+            report["status"] = "completed"
         report["online_learning"] = self.online_learner.report()
         report["active_observation_agenda"] = self.online_learner.propose_next_observations()
         report["learning"] = self.kernel.learning_metrics()
