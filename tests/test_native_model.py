@@ -60,6 +60,19 @@ def test_dataset_deduplicates_and_assigns_deterministic_split():
     assert first.report()["document_count"] == 1
 
 
+def test_dataset_rejects_reused_identifiers_with_different_content():
+    dataset = NativeModelDataset()
+    dataset.add_document(
+        "元の文章", source="fixture", authorization_granted=True,
+        split="train", document_id="stable-id",
+    )
+    with pytest.raises(ValueError, match="document_id_conflicts_with_existing_content"):
+        dataset.add_document(
+            "別の文章", source="fixture", authorization_granted=True,
+            split="train", document_id="stable-id",
+        )
+
+
 def test_model_trains_and_predicts_without_external_dependencies():
     dataset = make_dataset()
     model = NativeCharacterLanguageModel(order=3)
