@@ -35,7 +35,7 @@ class ByteBPETokenizer:
         return self._vocab_size
 
     def train(self, texts: Iterable[str], *, vocab_size: int = 512,
-              min_frequency: int = 2, max_training_characters: int = 2_000_000) -> dict[str, Any]:
+              min_frequency: int = 2, max_training_characters: int = 100_000) -> dict[str, Any]:
         if not BYTE_OFFSET + 256 <= vocab_size <= 65_536:
             raise ValueError("vocab_size_must_be_between_260_and_65536")
         if min_frequency < 1 or max_training_characters < 1:
