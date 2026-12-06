@@ -85,6 +85,7 @@ def test_finite_constraint_solver_returns_exhaustive_assignments():
     bounded = runtime.solve_constraints(
         {"x": list(range(100)), "y": list(range(100))},
         ["x == y"],
+        max_states=1_000,
     )
     assert bounded["status"] == "bounded_out"
 

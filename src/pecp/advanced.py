@@ -665,6 +665,7 @@ class LongContextManager:
         antecedents = previous["referents"][-8:] if pronouns else []
         return {
             **payload,
+            "messages": messages,
             "current_message": message,
             "coreference_hypothesis": {
                 "pronouns_detected": pronouns,
