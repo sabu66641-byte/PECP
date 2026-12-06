@@ -1,6 +1,6 @@
 # PECP Chat Web
 
-The web chat calls PECP's native `PECPRuntime.think()` and then coordinates the six returned faculties through `PECPDialogue`. It does not call an external LLM.
+The web chat runs PECP's native `PECPRuntime.think()` and coordinates its six faculties through `PECPDialogue`. PECP retains authority over intent, reasoning, memory retrieval, evidence boundaries, and whether to answer or ask for clarification.
 
 ## Run locally
 
@@ -12,39 +12,53 @@ Open `http://127.0.0.1:8000`. The default bind is loopback-only and needs no acc
 
 ## Network deployment
 
-Set all of the following in the host environment:
+Set the following in the host environment:
 
 - `PECP_WEB_HOST=0.0.0.0`
-- `PORT` to the port supplied by the host (Render supplies this automatically)
+- `PORT` to the port supplied by the host
 - `PECP_ACCESS_TOKEN` to a long, unique secret
 - `PECP_MEMORY_PATH` to a durable writable path
 
 The server refuses non-loopback binding without `PECP_ACCESS_TOKEN`. The browser asks for the key and keeps it only in the current tab's session storage. Do not commit the key or put it in frontend source code.
 
-Conversation messages are also stored in the browser's local storage (up to 30 conversations and 80 messages per conversation) and in PECP's append-only journal. Do not enter passwords, access tokens, or other secrets. Browser-local history and server journal history are separate: clearing one does not automatically clear the other.
+Conversation messages are also stored in browser local storage (up to 30 conversations and 80 messages per conversation) and in PECP's append-only journal. Clearing browser history does not clear the server journal.
 
-A single runtime/journal is shared by all authorized visitors to the same server. Related-conversation retrieval searches that shared journal. This deployment is intended for one trusted operator, not a multi-user hosted service. Do not expose it to unrelated users until per-user authentication, session ownership checks, and isolated memory partitions are implemented.
+A single runtime/journal is shared by all authorized visitors to the same server. Related-conversation retrieval searches that shared journal. This deployment remains intended for one trusted operator, not a multi-user hosted service. Per-user authentication, session ownership checks, and isolated memory partitions are required before inviting unrelated users.
 
 ## Dialogue pipeline
 
-Each chat request uses the six-faculty report:
+Each request uses the six-faculty report:
 
-1. Understanding/reading: intent routing, lexical structure, and context cues.
-2. Thought/reasoning: existing bounded formal calculations and proof results.
-3. Knowledge/memory: trusted semantic records, episodes, and validated procedures.
-4. Emergence/expression: candidate ideas when the user explicitly requests ideation.
-5. Governance/judgement: abstention, confidence labels, and evidence boundaries.
-6. Self/subjectivity: the persistent operational self-model and implemented capability boundary.
+1. Understanding/reading: intent, linguistic structure, ambiguity, and contextual-reference hypotheses.
+2. Thought/reasoning: supported formal calculations and proof results.
+3. Knowledge/memory: trusted semantic records, episodic outcomes, and validated procedures.
+4. Emergence/expression: candidate ideas and test proposals.
+5. Governance/judgement: evidence assessment, uncertainty, and abstention.
+6. Self/subjectivity: persistent operational self-model and capability boundary.
 
-The dialogue layer records each user/assistant turn in the memory journal. It retrieves up to 16 same-session turns and passes a bounded recent transcript to the native runtime. It can also surface up to three lexical matches from other sessions; those matches are context candidates, not factual evidence. A response exposes its intent, confidence basis, evidence references, and which faculties were used.
+The dialogue layer records both user and assistant turns. It retrieves up to 16 turns from the current session, includes a bounded recent transcript in the native runtime request, and can surface up to three lexical matches from other sessions. Cross-session matches are context candidates, never factual evidence. The chat response API retains an internal trace, but the normal chat UI does not display a details panel below each message.
 
-Long messages are capped at 12,000 characters. Summaries are extractive: they select salient sentences from the submitted text rather than generating a fully rewritten abstract. Text polishing currently normalizes spacing and punctuation only. Multi-condition requests are split into visible items, but their logical compatibility is not automatically proven.
+Long messages are capped at 12,000 characters. Current built-in summarization is extractive. Current built-in text polishing normalizes whitespace and punctuation. Multi-condition requests are decomposed into items, but arbitrary natural-language constraint compatibility is not proven.
 
-## Current capability boundary
+## Optional natural-language surface realizer
 
-This update makes the existing algorithms work together as a more useful, traceable dialogue workflow. It does **not** create a pretrained natural-language model. Open-domain factual answers, fluent paraphrase, general translation, complex open-ended reasoning, and unrestricted creative writing remain limited. Unknown questions should be clarified or left unanswered rather than fabricated.
+The default mode makes no external model call. It uses PECP's internal response composer.
 
-It would be inaccurate to claim that this system currently exceeds ChatGPT or other general-purpose conversational models. That requires independent, blinded evaluation on broad language, reasoning, long-context, factuality, and calibration benchmarks. The present tests validate defined software behaviors, not superiority over other AI systems.
+A server operator may optionally configure an OpenAI-compatible chat-completions endpoint solely to render PECP's approved response plan as more fluent natural language:
+
+- `PECP_LANGUAGE_ENDPOINT`: full HTTPS chat-completions URL
+- `PECP_LANGUAGE_MODEL`: model identifier accepted by that endpoint
+- `PECP_LANGUAGE_API_KEY`: provider credential, if required by the endpoint
+
+Do not put provider credentials in the browser or commit them to Git. Store them only as server environment variables. When enabled, the endpoint receives the current user message, up to six recent turns, and PECP's approved response draft and confidence basis. That is an explicit external data transfer. The endpoint is not allowed to replace PECP's evidence assessment or choose the underlying answer; it only rewrites the approved draft. Basic checks reject outputs that introduce new numeric values or URLs. These checks do not prove that every paraphrase preserves meaning, so the response falls back to PECP's own wording on provider errors or a failed check.
+
+Without a configured endpoint and model, the chat stays in internal fallback mode. The endpoint is optional; PECP's core runtime does not depend on it.
+
+## Capability boundary
+
+This dialogue orchestration combines existing PECP faculties more coherently and improves turn handling. It does **not** create a self-contained, general-purpose neural language model. Built-in open-domain factual answers, unrestricted fluent paraphrase, general translation, and broad creative writing remain limited. A surface-realization endpoint can improve phrasing but does not turn PECP into an ASI or prove superiority over general-purpose models.
+
+No claim of exceeding ChatGPT or other general-purpose conversational models is made. Such a claim requires independent, blinded evaluation across broad language, reasoning, long-context retrieval, transfer, factuality, calibration, and safety tasks.
 
 ## Tests
 
