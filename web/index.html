@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#202020">
+<title>PECP — Conversation</title>
+<style>
+:root{color-scheme:dark;--bg:#212121;--panel:#171717;--panel2:#2a2a2a;--panel3:#343434;--line:#3b3b3b;--text:#ececec;--muted:#a0a0a0;--soft:#c7c7c7;--accent:#dedede}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,textarea{font:inherit}
+button{color:inherit}
+.app{height:100dvh;display:grid;grid-template-columns:260px 1fr;overflow:hidden}
+.sidebar{background:var(--panel);border-right:1px solid #303030;display:flex;flex-direction:column;padding:14px 12px;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;padding:8px 9px 18px}
+.brand-mark{width:30px;height:30px;border:1px solid #686868;border-radius:10px;display:grid;place-items:center;color:#eee;font-size:13px;font-weight:700}
+.brand-name{font-size:14px;font-weight:650;letter-spacing:.04em}
+.brand-sub{font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:.08em}
+.new-chat{width:100%;display:flex;align-items:center;gap:10px;background:transparent;border:1px solid #484848;border-radius:9px;padding:11px 12px;text-align:left;cursor:pointer}
+.new-chat:hover,.history-item:hover{background:#292929}
+.section-label{font-size:10px;color:#858585;letter-spacing:.12em;text-transform:uppercase;padding:24px 9px 8px}
+.history{display:flex;flex-direction:column;gap:3px;overflow:auto}
+.history-item{border:0;background:transparent;text-align:left;border-radius:7px;padding:9px 10px;color:#c9c9c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;cursor:pointer}
+.history-item.active{background:#303030;color:#fff}
+.side-bottom{margin-top:auto;border-top:1px solid #303030;padding:13px 8px 3px;color:#929292;font-size:11px;line-height:1.7}
+.main{min-width:0;display:flex;flex-direction:column;height:100dvh;position:relative}
+.topbar{height:58px;flex:none;border-bottom:1px solid #303030;display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+.top-title{font-size:13px;font-weight:600;color:#e6e6e6}
+.top-right{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}
+.status-dot{width:7px;height:7px;border-radius:50%;background:#9b9b9b;display:inline-block}
+.icon-button{border:0;background:transparent;border-radius:8px;padding:8px;cursor:pointer;color:#bcbcbc}
+.icon-button:hover{background:#333}
+.mobile-brand,.mobile-menu{display:none}
+.content{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}
+.thread{width:min(790px,calc(100% - 40px));margin:0 auto;padding:38px 0 28px}
+.welcome{min-height:calc(100dvh - 250px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 0}
+.welcome-mark{width:54px;height:54px;border:1px solid #656565;border-radius:18px;display:grid;place-items:center;font-size:20px;font-weight:650;color:#eee;margin-bottom:20px}
+.welcome h1{font-size:25px;font-weight:550;letter-spacing:.01em;margin:0 0 10px}
+.welcome p{font-size:13px;color:var(--muted);line-height:1.8;margin:0;max-width:480px}
+.suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:min(560px,100%);margin-top:28px}
+.suggestion{background:#292929;border:1px solid #414141;border-radius:11px;padding:13px;text-align:left;color:#c9c9c9;font-size:12px;line-height:1.5;cursor:pointer}
+.suggestion:hover{background:#333;border-color:#666}
+.message{display:flex;gap:14px;margin:0 0 27px;align-items:flex-start}
+.avatar{width:28px;height:28px;flex:none;border-radius:9px;display:grid;place-items:center;font-size:11px;font-weight:700}
+.avatar.user{background:#454545;color:#eee;border-radius:50%}
+.avatar.pecp{border:1px solid #666;color:#eee}
+.message-body{min-width:0;flex:1;padding-top:3px}
+.message-label{font-size:11px;color:#a0a0a0;margin-bottom:7px}
+.message-text{font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;color:#e5e5e5}
+.message.user-message .message-text{color:#f1f1f1}
+.details{margin-top:12px;border:1px solid #414141;background:#272727;border-radius:10px;overflow:hidden}
+.details summary{padding:10px 12px;font-size:11px;color:#c4c4c4;cursor:pointer;list-style:none}
+.details summary::-webkit-details-marker{display:none}
+.details summary:after{content:"＋";float:right;color:#888}
+.details[open] summary:after{content:"−"}
+.details-content{padding:0 12px 12px;border-top:1px solid #3b3b3b}
+.detail-row{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #383838;font-size:11px}
+.detail-row:last-child{border:0}
+.detail-name{color:#9d9d9d}
+.detail-value{color:#ddd;text-align:right;overflow-wrap:anywhere}
+.composer-wrap{flex:none;padding:12px 20px max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 18%)}
+.composer{width:min(790px,100%);margin:0 auto;border:1px solid #555;background:#2b2b2b;border-radius:17px;padding:10px 11px 9px;box-shadow:0 8px 28px #0002}
+.composer:focus-within{border-color:#777}
+.composer textarea{width:100%;resize:none;max-height:180px;min-height:27px;border:0;outline:0;background:transparent;color:#f0f0f0;padding:5px 7px;font-size:14px;line-height:1.55}
+.composer textarea::placeholder{color:#888}
+.composer-bottom{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 0 7px}
+.disclaimer{font-size:10px;color:#858585}
+.send{width:34px;height:34px;border:0;border-radius:10px;background:#e5e5e5;color:#202020;display:grid;place-items:center;cursor:pointer}
+.send:disabled{background:#555;color:#999;cursor:not-allowed}
+.privacy-note{width:min(790px,100%);margin:8px auto 0;text-align:center;font-size:10px;color:#858585;line-height:1.5}
+.auth-layer{position:fixed;inset:0;background:#0009;display:none;place-items:center;padding:20px;z-index:5}
+.auth-card{width:min(390px,100%);background:#252525;border:1px solid #4a4a4a;border-radius:16px;padding:22px}
+.auth-card h2{font-size:17px;margin:0 0 8px}
+.auth-card p{font-size:12px;line-height:1.7;color:#aaa;margin:0 0 16px}
+.auth-card input{width:100%;background:#171717;border:1px solid #555;border-radius:8px;padding:12px;color:white;outline:none}
+.auth-card button{margin-top:12px;width:100%;padding:11px;border:0;border-radius:8px;background:#ddd;color:#222;cursor:pointer}
+.toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#414141;border:1px solid #666;border-radius:8px;padding:9px 13px;font-size:11px;color:#eee;display:none;z-index:6}
+@media(max-width:700px){
+ .app{grid-template-columns:1fr}
+ .sidebar{position:fixed;z-index:4;inset:0 auto 0 0;width:min(285px,85vw);transform:translateX(-102%);transition:transform .2s;box-shadow:10px 0 35px #0005}
+ .sidebar.open{transform:translateX(0)}
+ .mobile-menu{display:inline-grid}
+ .topbar{padding:0 12px;gap:10px}
+ .mobile-brand{display:flex;align-items:center;gap:8px;margin-right:auto;font-size:13px;font-weight:600}
+ .top-title{display:none}
+ .top-right{font-size:10px}
+ .thread{width:calc(100% - 28px);padding-top:22px}
+ .welcome{min-height:calc(100dvh - 220px)}
+ .welcome h1{font-size:22px}
+ .suggestions{grid-template-columns:1fr}
+ .composer-wrap{padding:8px 12px max(12px,env(safe-area-inset-bottom))}
+ .message{gap:10px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+ <aside class="sidebar" id="sidebar">
+  <div class="brand"><div class="brand-mark">P</div><div><div class="brand-name">PECP</div><div class="brand-sub">PERPETUAL EMERGENCE CONTROL</div></div></div>
+  <button class="new-chat" id="newChat"><span>＋</span><span>新しい会話</span></button>
+  <div class="section-label">会話</div>
+  <div class="history" id="history"></div>
+  <div class="side-bottom">PECP INTERNAL RUNTIME<br>六能力統合・永続記憶システム<br><span id="sideVersion">Web Interface 0.1</span></div>
+ </aside>
+ <main class="main">
+  <header class="topbar">
+   <button class="icon-button mobile-menu" id="menuButton" aria-label="メニュー">☰</button>
+   <div class="mobile-brand"><span class="brand-mark" style="width:24px;height:24px;border-radius:8px">P</span> PECP</div>
+   <div class="top-title">会話</div>
+   <div class="top-right"><span class="status-dot"></span><span id="connection">未接続</span></div>
+  </header>
+  <section class="content" id="content">
+   <div class="thread" id="thread">
+    <div class="welcome" id="welcome">
+     <div class="welcome-mark">P</div>
+     <h1>PECPと会話する</h1>
+     <p>永久創発統制プロトコルの内部ランタイムに直接入力します。<br>会話はPECP自身の推論・記憶・創発・統制サイクルで処理されます。</p>
+     <div class="suggestions">
+      <button class="suggestion" data-prompt="あなたが現在保持している自己モデルについて説明してください。">現在の自己モデルについて</button>
+      <button class="suggestion" data-prompt="あなたが現在扱える推論機能と、その限界を説明してください。">推論能力と限界について</button>
+      <button class="suggestion" data-prompt="創発候補を生成し、検証可能な仮説と反証方法を示してください。">仮説を創発してみる</button>
+      <button class="suggestion" data-prompt="これまでの会話文脈を踏まえ、今の課題を整理してください。">文脈を整理する</button>
+     </div>
+    </div>
+   </div>
+  </section>
+  <footer class="composer-wrap">
+   <form class="composer" id="composer">
+    <textarea id="messageInput" rows="1" maxlength="4000" placeholder="PECPにメッセージを送信..." aria-label="メッセージ"></textarea>
+    <div class="composer-bottom"><span class="disclaimer">Enterで送信・Shift+Enterで改行</span><button class="send" id="sendButton" type="submit" aria-label="送信" disabled>↑</button></div>
+   </form>
+   <div class="privacy-note">入力内容はPECPの永続メモリに記録されます。パスワードなどの秘密情報は入力しないでください。</div>
+  </footer>
+ </main>
+</div>
+<div class="auth-layer" id="authLayer">
+ <div class="auth-card">
+  <h2>PECPへの接続</h2>
+  <p>このサーバーのアクセスキーを入力してください。キーはこのタブのセッション中だけ保持されます。</p>
+  <input id="accessToken" type="password" autocomplete="current-password" placeholder="アクセスキー">
+  <button id="saveToken">接続</button>
+ </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const input = $("messageInput"), thread = $("thread"), content = $("content");
+ let conversations = [];
+ let activeId = null;
+ let busy = false;
+ const tokenKey = "pecp_access_token";
+ const welcomeMarkup = document.querySelector("#welcome").innerHTML;
+ const token = () => sessionStorage.getItem(tokenKey) || "";
+ const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const current = () => conversations.find(c => c.id === activeId);
+ function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
+ function setConnection(text){$("connection").textContent=text}
+ function createConversation(){
+  const c={id:newId(),title:"新しい会話",messages:[]};
+  conversations.unshift(c);activeId=c.id;render();$("sidebar").classList.remove("open");input.focus();
+ }
+ function renderHistory(){
+  $("history").innerHTML="";
+  conversations.forEach(c=>{
+   const b=document.createElement("button");b.className="history-item"+(c.id===activeId?" active":"");b.textContent=c.title;
+   b.onclick=()=>{activeId=c.id;render();$("sidebar").classList.remove("open")};$("history").appendChild(b);
+  });
+ }
+ function addMessage(role,text,details){
+  const row=document.createElement("article");row.className="message "+(role==="user"?"user-message":"");
+  const avatar=document.createElement("div");avatar.className="avatar "+(role==="user"?"user":"pecp");avatar.textContent=role==="user"?"U":"P";
+  const body=document.createElement("div");body.className="message-body";
+  const label=document.createElement("div");label.className="message-label";label.textContent=role==="user"?"あなた":"PECP";
+  const p=document.createElement("div");p.className="message-text";p.textContent=text;
+  body.append(label,p);
+  if(details){
+   const d=document.createElement("details");d.className="details";
+   const summary=document.createElement("summary");summary.textContent="内部処理の詳細";
+   const inner=document.createElement("div");inner.className="details-content";
+   const rows=[
+    ["六能力の状態",JSON.stringify(details.faculty_status||{})],
+    ["推論ステータス",(details.reasoning||{}).status||"該当なし"],
+    ["認識した語句",(details.key_terms||[]).join("、")||"なし"],
+    ["関連記憶",String(details.memory_count??0)+" 件"],
+    ["創発候補",(details.emergence_candidates||[]).join(" / ")||"なし"],
+    ["認識上の境界",details.epistemic_boundary||"—"]
+   ];
+   rows.forEach(([name,value])=>{const r=document.createElement("div");r.className="detail-row";const n=document.createElement("span");n.className="detail-name";n.textContent=name;const v=document.createElement("span");v.className="detail-value";v.textContent=value;r.append(n,v);inner.append(r)});
+   d.append(summary,inner);body.append(d);
+  }
+  row.append(avatar,body);thread.append(row);
+ }
+ function render(){
+  thread.innerHTML="";
+  const c=current();
+  if(!c||!c.messages.length){
+   const welcome=document.createElement("div");welcome.className="welcome";welcome.innerHTML=welcomeMarkup;thread.append(welcome);
+  }else c.messages.forEach(m=>addMessage(m.role,m.text,m.details));
+  renderHistory();content.scrollTop=content.scrollHeight;
+ }
+ async function sendMessage(text){
+  if(busy||!text.trim())return;
+  if(!current())createConversation();
+  const c=current();const message=text.trim();
+  if(c.messages.length===0)c.title=message.slice(0,26)+(message.length>26?"…":"");
+  c.messages.push({role:"user",text:message});addMessage("user",message);renderHistory();
+  input.value="";resize();busy=true;$("sendButton").disabled=true;setConnection("処理中");
+  const pending=document.createElement("article");pending.className="message";pending.id="pending";
+  pending.innerHTML='<div class="avatar pecp">P</div><div class="message-body"><div class="message-label">PECP</div><div class="message-text">内部処理を実行しています...</div></div>';thread.append(pending);content.scrollTop=content.scrollHeight;
+  try{
+   const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token()},body:JSON.stringify({message,session_id:c.id})});
+   const data=await response.json();
+   if(response.status===401){$("authLayer").style.display="grid";throw new Error("アクセスキーを確認してください。")}
+   if(!response.ok)throw new Error(data.error||"PECPへの送信に失敗しました。");
+   pending.remove();c.messages.push({role:"assistant",text:data.reply,details:data.details});addMessage("assistant",data.reply,data.details);setConnection("接続中");
+  }catch(e){pending.remove();const msg=e.message||"接続に失敗しました。";c.messages.push({role:"assistant",text:"エラー: "+msg});addMessage("assistant","エラー: "+msg);setConnection("未接続");}
+  finally{busy=false;$("sendButton").disabled=!input.value.trim();content.scrollTop=content.scrollHeight}
+ }
+ function resize(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,180)+"px";$("sendButton").disabled=busy||!input.value.trim()}
+ $("composer").addEventListener("submit",e=>{e.preventDefault();sendMessage(input.value)});
+ input.addEventListener("input",resize);
+ input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage(input.value)}});
+ $("newChat").onclick=createConversation;
+ $("menuButton").onclick=()=>$("sidebar").classList.toggle("open");
+ document.addEventListener("click",e=>{const b=e.target.closest("[data-prompt]");if(b){input.value=b.dataset.prompt;resize();sendMessage(input.value)}});
+ $("saveToken").onclick=()=>{sessionStorage.setItem(tokenKey,$("accessToken").value);$("authLayer").style.display="none";setConnection("接続確認中");fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(!r.ok)throw 0;setConnection("接続中")}).catch(()=>{$("authLayer").style.display="grid";toast("アクセスキーを確認してください")})};
+ if(!sessionStorage.getItem(tokenKey)){fetch("/api/health").then(r=>{if(r.status===401)$("authLayer").style.display="grid";else if(r.ok)setConnection("接続中")}).catch(()=>setConnection("未接続"))}
+ else fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(r.ok)setConnection("接続中");else $("authLayer").style.display="grid"}).catch(()=>setConnection("未接続"));
+ render();resize();
+})();
+</script>
+</body>
+</html>
