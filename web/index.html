@@ -302,7 +302,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   const pending=addMessage("assistant","考えています…");pending.querySelector(".message-text").classList.add("pending");
   content.scrollTop=content.scrollHeight;
   try{
-   const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token()},body:JSON.stringify({message,session_id:c.id})});
+   const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token()},body:JSON.stringify({message,session_id:c.id,history:c.messages.slice(0,-1).slice(-16).map(m=>({role:m.role,text:m.text.slice(0,2000)}))})});
    const data=await response.json();
    if(response.status===401){$("authLayer").style.display="grid";throw new Error("アクセスキーを確認してください。")}
    if(!response.ok)throw new Error(data.error||"PECPへの送信に失敗しました。");
