@@ -10,6 +10,7 @@ from .online_learning import IncrementalExperienceLearner
 from .adapters import ObservationAdapter, ObservationAdapterRegistry
 from .runtime import PECPRuntime
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
+from .native_model import NativeCharacterLanguageModel, NativeModelDataset
 
 __all__ = [
     "CognitiveSnapshot",
@@ -28,6 +29,8 @@ __all__ = [
     "ObservationAdapterRegistry",
     "FederatedPublicResearchAdapter",
     "public_research_source_catalog",
+    "NativeCharacterLanguageModel",
+    "NativeModelDataset",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",
