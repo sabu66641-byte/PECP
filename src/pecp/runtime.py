@@ -199,13 +199,37 @@ class PECPRuntime:
             "operational_identity": self_state.get("self_model", {}).get("identity", "PECP"),
         }
         import json
+        context_text = "PECP_CONTEXT " + json.dumps(
+            model_context, ensure_ascii=False, separators=(",", ":")
+        )[:1_200]
         model_prompt = (
-            "PECP_CONTEXT\n"
-            + json.dumps(model_context, ensure_ascii=False, sort_keys=True)[:1_200]
-            + "\nUSER_INPUT\n"
-            + prompt[:500]
-            + "\nCANDIDATE_CONTINUATION\n"
+            context_text + "\\nUSER_INPUT\\n" + prompt[:500]
+            + "\\nCANDIDATE_CONTINUATION"
         )
+        tokenizer = self.native_transformer.tokenizer
+        model = self.native_transformer.model
+        prompt_context_tokens = None
+        if tokenizer is not None and model is not None:
+            # Reserve part of the context window for both cognitive state and
+            # the user's input; retain the head and tail of each when truncated.
+            capacity = model.config["max_seq_len"] - 1
+            marker_ids = tokenizer.encode(" CANDIDATE_CONTINUATION")
+            context_budget = min(32, max(8, capacity // 3))
+            user_budget = max(1, capacity - context_budget - len(marker_ids))
+            context_ids = tokenizer.encode(context_text)
+            user_ids = tokenizer.encode(" USER_INPUT " + prompt)
+            def bounded_head_tail(tokens, budget):
+                if len(tokens) <= budget:
+                    return tokens
+                head = budget // 2
+                return tokens[:head] + tokens[-(budget - head):]
+            packed_ids = (
+                bounded_head_tail(context_ids, context_budget)
+                + bounded_head_tail(user_ids, user_budget)
+                + marker_ids
+            )[-capacity:]
+            model_prompt = tokenizer.decode(packed_ids)
+            prompt_context_tokens = len(packed_ids) + 1
         candidate = self.generate_native_transformer_candidate(
             model_prompt, max_new_tokens=max_new_tokens, temperature=temperature,
             top_k=top_k, seed=seed,
@@ -230,6 +254,7 @@ class PECPRuntime:
             "external_model_required": False,
             "six_faculty_pre_generation": cognitive_context.get("six_faculties", {}),
             "cognitive_context_for_model": model_context,
+            "prompt_context_token_count": prompt_context_tokens,
             "six_faculty_candidate_audit": (
                 candidate_review.get("six_faculties", {}) if candidate_review else None
             ),
