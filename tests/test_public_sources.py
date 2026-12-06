@@ -181,3 +181,30 @@ def test_openalex_parser_normalizes_metadata_without_full_text(monkeypatch):
     assert records[0]["title"] == "A result"
     assert records[0]["authors"] == ["A. Author"]
     assert "abstract" not in records[0]
+
+
+def test_same_record_from_multiple_providers_retains_corroboration_provenance(monkeypatch):
+    monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
+    monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
+
+    def openalex(query, limit, timeout=8.0):
+        return "https://api.openalex.org/works?search=x", [_record("openalex")]
+
+    def crossref(query, limit, timeout=8.0):
+        return "https://api.crossref.org/works?query=x", [_record("crossref")]
+
+    monkeypatch.setitem(public_sources.PROVIDERS, "openalex", openalex)
+    monkeypatch.setitem(public_sources.PROVIDERS, "crossref", crossref)
+    sample = FederatedPublicResearchAdapter(
+        providers=("openalex", "crossref")
+    ).observe({
+        "context_condition": {"query": "continual learning"},
+        "action_to_measure": "search",
+    })
+
+    assert sample["outcome"]["result_count"] == 1
+    assert sample["outcome"]["cross_source_corroborated_records"] == 1
+    assert sample["outcome"]["records"][0]["provider_matches"] == ["openalex", "crossref"]
+    assert "not proof" in sample["outcome"]["epistemic_boundary"]
