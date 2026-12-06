@@ -51,3 +51,35 @@ print(recommendation)
 ```
 
 The environment adapter must record trustworthy task outcomes and, for held-out evaluation, the expected action plus a traceable reference to its ground-truth source. Without that ground truth, PECP cannot honestly claim improved task performance. This learner generalizes across unseen instances within a previously evaluated task family; it does not claim zero-shot transfer to arbitrary new domains.
+
+
+## Incremental learning without periodic retraining
+
+The primary runtime path is event-sourced and incremental. When an authorized adapter
+records an episode with a measured boolean outcome, PECP first asks its current model
+for an outcome probability (when enough prior observations exist), appends the new
+episode, and updates only the affected task/action/context sufficient statistics.
+The next prediction uses those updated statistics immediately. The append-only journal
+is the source of truth, so the in-memory model can be reconstructed after a restart
+without collecting a new training corpus or retraining model weights.
+
+The native learner includes:
+
+- Beta-Binomial-smoothed outcome probabilities for observed action/context pairs.
+- Wilson uncertainty intervals and comparative abstention when evidence is weak.
+- Brier scoring for probability forecasts.
+- Drift signals that cause action recommendations to abstain pending investigation.
+- A bounded agenda for under-sampled context/action pairs.
+- Self-generated observational hypotheses with alternatives and preregistered
+  falsification guidance. They remain hypotheses and never become trusted facts
+  or executable policies merely because PECP generated them.
+
+This is a compact statistical adaptation mechanism, not a claim of unrestricted
+reinforcement learning, causal discovery, or arbitrary skill transfer. The estimates
+are observational; action selection bias and confounding can affect them. The
+environment adapter must supply genuine outcomes and traceable observation refs.
+The learner cannot discover changes for which no source provides observations.
+
+The former chronological holdout skill miner is now an explicit secondary audit
+through PECPRuntime.validate_batch_skills(), not a required step in each continuity
+cycle. This keeps full-history batch fitting out of the ordinary online update path.

@@ -30,24 +30,29 @@ This does **not** claim that PECP has eliminated the need to train neural models
 6. **Govern:** evaluate provenance, conflicts, risk, scope, and acceptance criteria.
 7. **Integrate:** retrieve only trusted knowledge; keep raw episodes, hypotheses, and proposals separate from trusted facts.
 8. **Refresh:** expire time-sensitive facts after an independently authorized freshness window, then require fresh evidence and independent attestation for replacement.
-9. **Acquire skills:** mine recurring context/action patterns from successful and failed episodes, build bounded action-selection policies, and evaluate them on later held-out cases.
-10. **Repeat:** resume from persistent memory after process restarts. An idle cycle is read-only and does not fill the journal with heartbeat noise.
+9. **Update online:** incrementally update outcome probabilities for the affected action/context from the new episode; do not refit a historical corpus or neural weights.
+10. **Emerge experiments:** surface under-sampled conditions and generate observational hypotheses with explicit alternatives and falsifiers.
+11. **Validate and govern:** abstain under uncertainty or detected drift; keep generated hypotheses separate from trusted facts and executable policies.
+12. **Repeat:** resume from persistent memory after process restarts. An idle cycle is read-only and does not fill the journal with heartbeat noise.
 
-The key difference is **incremental, versioned state evolution**, not periodic replacement of the entire intelligence model.
+The key difference is **incremental, versioned state evolution**, not periodic replacement of the entire intelligence model. New experiences alter PECP's operational knowledge state immediately; they do not require a new neural-model release. This is model-independent continual adaptation, not infinite compute or a proof of general intelligence.
 
 ## Current implementation
 
 - API-independent bounded symbolic/state-gap reasoning.
 - Persistent, append-only, SHA-256 hash-chained memory.
 - Episodic records for context, action, outcome, success, and predicted success.
-- Rolling success and prediction-accuracy metrics, including per-task-family breakdowns.
+- Rolling success, prediction-accuracy, and Brier-score metrics, including per-task-family breakdowns.
+- Event-sourced online learning: each scored episode updates only the affected action/context statistics; a restart reconstructs the same model from the journal without neural-weight retraining.
+- Context-conditioned Bayesian outcome estimates, uncertainty intervals, conservative comparative recommendations, and action-specific drift abstention.
+- PECP-generated observation agendas and falsifiable observational hypotheses from accumulated experience; hypotheses remain untrusted.
 - Optional expiry windows for independently attested, time-sensitive facts; a reviewer must set the TTL, and expired facts are excluded from trusted retrieval.
 - Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation. The current reviewer allowlist is configuration-based, not cryptographic proof of a person's identity.
 - Continuous process mode with graceful SIGINT/SIGTERM handling and exponential backoff for transient I/O failures.
 - Read-only idle polling to avoid unbounded journal growth when there is no new work.
-- Experience-to-skill learning: mine categorical context/action regularities, quantify support and precision, and persist only policies that beat a frozen majority-action baseline on chronological held-out cases.
-- A runtime recommendation API (`recommend_action`) that reuses validated policies for unseen instances in a previously evaluated task family.
-- Explicit abstention when sample counts are too small, ground truth is unavailable, or the learned policy fails to beat baseline.
+- An optional chronological holdout skill miner remains available for explicit batch audits; it is no longer run on every live continuity cycle.
+- A runtime recommendation API (`recommend_action`) that prefers incrementally updated observational outcomes and falls back to a separately validated narrow skill policy when appropriate.
+- Explicit abstention when sample counts are too small, uncertainty intervals overlap, environmental drift is detected, or independent outcomes are unavailable.
 
 External language models may be optional tools in future integrations. They are not PECP's identity, authority, or runtime prerequisite. Model weights are not part of the ordinary knowledge-refresh cycle.
 
@@ -78,7 +83,7 @@ See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous
 
 ## Capability boundary
 
-PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. The new skill learner acquires narrow, inspectable categorical policies from measured episodes; it is not general-purpose reinforcement learning and cannot infer counterfactual outcomes without environment-supplied ground truth. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
+PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. The incremental learner acquires bounded statistical associations from measured episodes, not general-purpose reinforcement learning; its recommendations are observational, not causal, and cannot infer counterfactual outcomes without environment-supplied ground truth. The optional batch skill auditor still requires independently referenced expected-action labels. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
 
 ## Integrated six-faculty cognitive architecture
 

@@ -6,6 +6,7 @@ from .faculties import CognitiveArchitecture, GovernanceMetacognition, ThoughtRe
 from .advanced import ProofKernel, PolynomialNormalizer, FiniteConstraintSolver
 from .governance import MissionContract, PolicyDecision, PolicyGate
 from .knowledge import KnowledgeBase, KnowledgeItem
+from .online_learning import IncrementalExperienceLearner
 from .runtime import PECPRuntime
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "ThoughtReasoning",
     "ExperimentResult",
     "InternalReasoner",
+    "IncrementalExperienceLearner",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",
