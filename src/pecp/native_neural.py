@@ -403,7 +403,7 @@ class NativeTransformerTrainer:
 
     def fit(self, dataset: NativeModelDataset, *, epochs: int = 1, batch_size: int = 8,
             max_steps: int = 100, seed: int = 17, vocab_size: int | None = None,
-            max_examples_per_epoch: int = 20_000) -> dict[str, Any]:
+            max_examples_per_epoch: int = 20_000, resume: bool = False) -> dict[str, Any]:
         if not isinstance(dataset, NativeModelDataset):
             raise TypeError("fit_requires_NativeModelDataset")
         if not 1 <= epochs <= 100 or not 1 <= batch_size <= 64:
@@ -415,17 +415,36 @@ class NativeTransformerTrainer:
         validation_rows = dataset.documents("validation")
         if not train_rows:
             raise ValueError("native_transformer_requires_training_documents")
-        tokenizer = ByteBPETokenizer()
-        tokenizer_report = tokenizer.train(
-            (row.text for row in train_rows),
-            vocab_size=vocab_size or self.model_config["vocab_size"],
-        )
-        config = dict(self.model_config)
-        config["vocab_size"] = tokenizer.vocab_size
-        model = NativeDecoderOnlyTransformer(**config)
-        optimizer = torch.optim.AdamW(
-            model._model.parameters(), lr=self.learning_rate, weight_decay=self.weight_decay
-        )
+        if resume:
+            if self.model is None or self.tokenizer is None:
+                raise ValueError("resume_requires_loaded_native_transformer_checkpoint")
+            tokenizer = self.tokenizer
+            model = self.model
+            optimizer = self.optimizer
+            if optimizer is None:
+                optimizer = torch.optim.AdamW(
+                    model._model.parameters(), lr=self.learning_rate,
+                    weight_decay=self.weight_decay,
+                )
+            tokenizer_report = {
+                "status": "reused_existing_tokenizer",
+                "vocab_size": tokenizer.vocab_size,
+                "merge_count": len(tokenizer.merges),
+                "training_utf8_bytes": None,
+            }
+        else:
+            tokenizer = ByteBPETokenizer()
+            tokenizer_report = tokenizer.train(
+                (row.text for row in train_rows),
+                vocab_size=vocab_size or self.model_config["vocab_size"],
+            )
+            config = dict(self.model_config)
+            config["vocab_size"] = tokenizer.vocab_size
+            model = NativeDecoderOnlyTransformer(**config)
+            optimizer = torch.optim.AdamW(
+                model._model.parameters(), lr=self.learning_rate,
+                weight_decay=self.weight_decay,
+            )
         rng = random.Random(seed)
         train_sequences = [
             tokenizer.encode(row.text, add_special_tokens=True)
