@@ -88,9 +88,6 @@ class IncrementalExperienceLearner:
         self._global: dict[tuple[str, str], list[int]] = {}
         self._context_action: dict[tuple[str, str, str, str], list[int]] = {}
         self._context_total: dict[tuple[str, str, str], list[int]] = {}
-        self._family_history: dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=MAX_HISTORY_PER_ACTION)
-        )
         self._family_totals: dict[str, list[int]] = {}
         self._family_actions: dict[str, set[str]] = defaultdict(set)
         self._action_history: dict[tuple[str, str], deque] = defaultdict(
@@ -119,6 +116,9 @@ class IncrementalExperienceLearner:
             return
 
         self._scored += 1
+        if family not in self._family_totals and len(self._family_totals) >= MAX_TASK_FAMILIES:
+            self._truncated_families += 1
+            return
         family_totals = self._family_totals.setdefault(family, [0, 0])
         family_totals[1] += 1
         family_totals[0] += int(success)
@@ -127,8 +127,6 @@ class IncrementalExperienceLearner:
             "success": success,
             "predicted_probability": episode.get("predicted_probability"),
         }
-        self._family_history[family].append(history_item)
-
         probability = episode.get("predicted_probability")
         if (
             isinstance(probability, (int, float))
@@ -139,9 +137,6 @@ class IncrementalExperienceLearner:
             self._brier_sum += (float(probability) - float(success)) ** 2
             self._brier_count += 1
 
-        if family not in self._family_actions and len(self._family_actions) >= MAX_TASK_FAMILIES:
-            self._truncated_families += 1
-            return
         actions = self._family_actions[family]
         if action not in actions and len(actions) >= MAX_ACTIONS_PER_FAMILY:
             self._truncated_actions += 1
