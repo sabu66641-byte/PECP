@@ -595,7 +595,8 @@ class NativeTransformerTrainer:
                  temperature: float = 0.8, top_k: int = 40, seed: int = 0) -> dict[str, Any]:
         if self.model is None or self.tokenizer is None:
             return {"status": "model_unavailable", "text": "", "is_verified_answer": False}
-        prompt_ids = self.tokenizer.encode(prompt, add_special_tokens=True)
+        prompt_ids = [BOS_ID, *self.tokenizer.encode(prompt, add_special_tokens=False)]
+        prompt_ids = prompt_ids[:1] + prompt_ids[-(self.model.config["max_seq_len"] - 1):]
         new_ids = self.model.generate(
             prompt_ids, max_new_tokens=max_new_tokens,
             temperature=temperature, top_k=top_k, seed=seed,
