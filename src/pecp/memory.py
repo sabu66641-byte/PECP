@@ -47,7 +47,6 @@ class MemoryKernel:
         with self.path.open(encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 if not line.strip():
-                    offsets.append(f.tell())
                     continue
                 try: row = json.loads(line)
                 except json.JSONDecodeError as e: raise JournalIntegrityError(f"invalid JSON at line {n}") from e
