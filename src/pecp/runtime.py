@@ -12,6 +12,7 @@ from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 from .native_model import NativeCharacterLanguageModel, NativeModelDataset
+from .native_neural import NativeTransformerTrainer
 
 
 class PECPRuntime:
@@ -31,6 +32,8 @@ class PECPRuntime:
         # No user message is added to its training corpus automatically.
         self.native_model_dataset = NativeModelDataset()
         self.native_language_model = NativeCharacterLanguageModel()
+        # Neural weights are PECP-owned; PyTorch is loaded lazily only for local training.
+        self.native_transformer = NativeTransformerTrainer()
         self.faculties = CognitiveArchitecture(
             self.kernel, self.skill_learner, self.online_learner
         )
@@ -94,6 +97,85 @@ class PECPRuntime:
         self.native_model_dataset = NativeModelDataset.load(dataset_path)
         self.native_language_model = NativeCharacterLanguageModel.load(checkpoint_path)
         return self.native_language_model_report()
+
+    def train_native_transformer(self, *, epochs: int = 1, batch_size: int = 8,
+                                 max_steps: int = 100, seed: int = 17,
+                                 vocab_size: int = 512) -> dict:
+        """Train PECP's own decoder-only Transformer using only approved local data."""
+        return self.native_transformer.fit(
+            self.native_model_dataset, epochs=epochs, batch_size=batch_size,
+            max_steps=max_steps, seed=seed, vocab_size=vocab_size,
+        )
+
+    def evaluate_native_transformer(self) -> dict:
+        """Evaluate the native Transformer exclusively on the held-out validation split."""
+        return self.native_transformer.evaluate(self.native_model_dataset)
+
+    def generate_native_transformer_candidate(
+        self, prompt: str, *, max_new_tokens: int = 80,
+        temperature: float = 0.8, top_k: int = 40, seed: int = 0,
+    ) -> dict:
+        """Generate a bounded, unverified candidate with PECP's own neural weights."""
+        return self.native_transformer.generate(
+            prompt, max_new_tokens=max_new_tokens,
+            temperature=temperature, top_k=top_k, seed=seed,
+        )
+
+    def save_native_transformer_checkpoint(self, path: str) -> dict:
+        self.native_transformer.save_checkpoint(path)
+        return {"status": "saved", "path": path, "model": self.native_transformer.report()}
+
+    def load_native_transformer_checkpoint(self, path: str) -> dict:
+        return self.native_transformer.load_checkpoint(path)
+
+    def native_transformer_report(self) -> dict:
+        return self.native_transformer.report()
+
+    def think_with_native_transformer(
+        self, prompt: str, *, context: dict | None = None,
+        session_id: str = "default", max_new_tokens: int = 80,
+        temperature: float = 0.8, top_k: int = 40, seed: int = 0,
+    ) -> dict:
+        """Run the six faculties around a native-model candidate without auto-promoting it.
+
+        The first cognitive pass supplies PECP's context, memory, reasoning,
+        emergence, governance, and self-model state. A second pass audits the
+        generated candidate through the same six-faculty runtime. The candidate
+        remains unverified and is never treated as an approved factual answer.
+        """
+        cognitive_context = self.think(prompt, context=context, session_id=session_id)
+        candidate = self.generate_native_transformer_candidate(
+            prompt, max_new_tokens=max_new_tokens, temperature=temperature,
+            top_k=top_k, seed=seed,
+        )
+        candidate_text = candidate.get("text", "")
+        candidate_review = None
+        if candidate_text.strip():
+            candidate_review = self.think(
+                candidate_text,
+                context={"prior_text": prompt, "goals": ["audit_native_language_candidate"]},
+                session_id=session_id,
+            )
+        governance = self.faculties.governance.estimate_confidence(
+            evidence_refs=[], independent_checks=0, heldout_accuracy=None, sample_count=0
+        )
+        return {
+            "status": "candidate_generated" if candidate_text.strip() else candidate.get("status", "unavailable"),
+            "input": prompt,
+            "candidate": candidate,
+            "candidate_epistemic_status": "unverified_research_candidate",
+            "automatic_answer_promotion": False,
+            "external_model_required": False,
+            "six_faculty_pre_generation": cognitive_context.get("six_faculties", {}),
+            "six_faculty_candidate_audit": (
+                candidate_review.get("six_faculties", {}) if candidate_review else None
+            ),
+            "governance": {
+                "evidence_assessment": governance,
+                "decision": "defer_candidate_until_independent_validation",
+                "reason": "language-model fluency and held-out token loss do not establish factual correctness",
+            },
+        }
 
     def solve_linear_equation(self, equation: str) -> dict:
         return self.faculties.proof_kernel.solve_linear_equation(equation)
