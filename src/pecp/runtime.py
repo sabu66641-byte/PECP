@@ -12,6 +12,7 @@ from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 from .native_model import NativeCharacterLanguageModel, NativeModelDataset
+from .native_neural import NativeTransformerTrainer
 
 
 class PECPRuntime:
@@ -31,6 +32,8 @@ class PECPRuntime:
         # No user message is added to its training corpus automatically.
         self.native_model_dataset = NativeModelDataset()
         self.native_language_model = NativeCharacterLanguageModel()
+        # Neural weights are PECP-owned; PyTorch is loaded lazily only for local training.
+        self.native_transformer = NativeTransformerTrainer()
         self.faculties = CognitiveArchitecture(
             self.kernel, self.skill_learner, self.online_learner
         )
@@ -71,6 +74,7 @@ class PECPRuntime:
         return {
             "model": self.native_language_model.report(),
             "dataset": self.native_model_dataset.report(),
+            "transformer": self.native_transformer.report(),
             "dialogue_integration": "disabled_until_held_out_quality_gates_pass",
         }
 
@@ -94,6 +98,173 @@ class PECPRuntime:
         self.native_model_dataset = NativeModelDataset.load(dataset_path)
         self.native_language_model = NativeCharacterLanguageModel.load(checkpoint_path)
         return self.native_language_model_report()
+
+    def train_native_transformer(self, *, epochs: int = 1, batch_size: int = 8,
+                                 max_steps: int = 100, seed: int = 17,
+                                 vocab_size: int = 512, resume: bool = False) -> dict:
+        """Train PECP's own decoder-only Transformer using only approved local data."""
+        return self.native_transformer.fit(
+            self.native_model_dataset, epochs=epochs, batch_size=batch_size,
+            max_steps=max_steps, seed=seed, vocab_size=vocab_size, resume=resume,
+        )
+
+    def evaluate_native_transformer(self) -> dict:
+        """Evaluate the native Transformer exclusively on the held-out validation split."""
+        return self.native_transformer.evaluate(self.native_model_dataset)
+
+    def generate_native_transformer_candidate(
+        self, prompt: str, *, max_new_tokens: int = 80,
+        temperature: float = 0.8, top_k: int = 40, seed: int = 0,
+    ) -> dict:
+        """Generate a bounded, unverified candidate with PECP's own neural weights."""
+        return self.native_transformer.generate(
+            prompt, max_new_tokens=max_new_tokens,
+            temperature=temperature, top_k=top_k, seed=seed,
+        )
+
+    def save_native_transformer_checkpoint(self, path: str) -> dict:
+        self.native_transformer.save_checkpoint(path)
+        return {"status": "saved", "path": path, "model": self.native_transformer.report()}
+
+    def load_native_transformer_checkpoint(self, path: str) -> dict:
+        return self.native_transformer.load_checkpoint(path)
+
+    def native_transformer_report(self) -> dict:
+        return self.native_transformer.report()
+
+    def save_native_transformer_artifacts(self, dataset_path: str, checkpoint_path: str) -> dict:
+        """Persist the authorized corpus and the matching native neural checkpoint."""
+        self.native_model_dataset.save(dataset_path)
+        self.native_transformer.save_checkpoint(checkpoint_path)
+        return {
+            "status": "saved",
+            "dataset_path": dataset_path,
+            "checkpoint_path": checkpoint_path,
+            "model": self.native_transformer.report(),
+        }
+
+    def load_native_transformer_artifacts(self, dataset_path: str, checkpoint_path: str) -> dict:
+        """Restore the corpus split and PECP-owned neural checkpoint together."""
+        from .native_model import NativeModelDataset
+        self.native_model_dataset = NativeModelDataset.load(dataset_path)
+        model = self.native_transformer.load_checkpoint(checkpoint_path)
+        return {
+            "status": "restored",
+            "dataset": self.native_model_dataset.report(),
+            "model": model,
+        }
+
+    def think_with_native_transformer(
+        self, prompt: str, *, context: dict | None = None,
+        session_id: str = "default", max_new_tokens: int = 80,
+        temperature: float = 0.8, top_k: int = 40, seed: int = 0,
+    ) -> dict:
+        """Run the six faculties around a native-model candidate without auto-promoting it.
+
+        The first cognitive pass supplies PECP's context, memory, reasoning,
+        emergence, governance, and self-model state. A second pass audits the
+        generated candidate through the same six-faculty runtime. The candidate
+        remains unverified and is never treated as an approved factual answer.
+        """
+        cognitive_context = self.think(prompt, context=context, session_id=session_id)
+        six = cognitive_context.get("six_faculties", {})
+        understanding = six.get("understanding_reading", {})
+        reasoning = six.get("thought_reasoning", {})
+        memory = six.get("knowledge_memory", {})
+        emergence = six.get("emergence_expression", {})
+        governance_state = six.get("governance_judgement", {})
+        self_state = six.get("self_subjectivity", {})
+        trusted_memories = [
+            {
+                "type": item.get("memory_type"),
+                "content": str(item.get("content", ""))[:240],
+            }
+            for item in memory.get("results", [])
+            if item.get("memory_type") in {"trusted_semantic", "validated_procedural"}
+        ][:2]
+        model_context = {
+            "intent_hypothesis": understanding.get("intent_hypothesis"),
+            "extractive_summary": understanding.get("extractive_summary", "")[:240],
+            "key_terms": [item.get("term") for item in understanding.get("key_terms", [])[:8]],
+            "ambiguity_report": understanding.get("ambiguity_report", {}),
+            "formal_reasoning": {
+                "status": reasoning.get("result", {}).get("status"),
+                "method": reasoning.get("result", {}).get("method"),
+            },
+            "trusted_memory_context": trusted_memories,
+            "emergent_hypotheses": [
+                item.get("proposal", "")[:160] for item in emergence.get("ideas", [])[:2]
+            ],
+            "evidence_coverage": governance_state.get("metacognition", {}).get("evidence_coverage_score"),
+            "uncertainty": governance_state.get("metacognition", {}).get("uncertainty_score"),
+            "operational_identity": self_state.get("self_model", {}).get("identity", "PECP"),
+        }
+        import json
+        context_text = "PECP_CONTEXT " + json.dumps(
+            model_context, ensure_ascii=False, separators=(",", ":")
+        )[:1_200]
+        model_prompt = (
+            context_text + "\nUSER_INPUT\n" + prompt[:500]
+            + "\nCANDIDATE_CONTINUATION"
+        )
+        tokenizer = self.native_transformer.tokenizer
+        model = self.native_transformer.model
+        prompt_context_tokens = None
+        if tokenizer is not None and model is not None:
+            # Reserve part of the context window for both cognitive state and
+            # the user's input; retain the head and tail of each when truncated.
+            capacity = model.config["max_seq_len"] - 1
+            marker_ids = tokenizer.encode(" CANDIDATE_CONTINUATION")
+            context_budget = min(32, max(8, capacity // 3))
+            user_budget = max(1, capacity - context_budget - len(marker_ids))
+            context_ids = tokenizer.encode(context_text)
+            user_ids = tokenizer.encode(" USER_INPUT " + prompt)
+            def bounded_head_tail(tokens, budget):
+                if len(tokens) <= budget:
+                    return tokens
+                head = budget // 2
+                return tokens[:head] + tokens[-(budget - head):]
+            packed_ids = (
+                bounded_head_tail(context_ids, context_budget)
+                + bounded_head_tail(user_ids, user_budget)
+                + marker_ids
+            )[-capacity:]
+            model_prompt = tokenizer.decode(packed_ids)
+            prompt_context_tokens = len(packed_ids) + 1
+        candidate = self.generate_native_transformer_candidate(
+            model_prompt, max_new_tokens=max_new_tokens, temperature=temperature,
+            top_k=top_k, seed=seed,
+        )
+        candidate_text = candidate.get("text", "")
+        candidate_review = None
+        if candidate_text.strip():
+            candidate_review = self.think(
+                candidate_text,
+                context={"prior_text": prompt, "goals": ["audit_native_language_candidate"]},
+                session_id=session_id,
+            )
+        governance = self.faculties.governance.estimate_confidence(
+            evidence_refs=[], independent_checks=0, heldout_accuracy=None, sample_count=0
+        )
+        return {
+            "status": "candidate_generated" if candidate_text.strip() else candidate.get("status", "unavailable"),
+            "input": prompt,
+            "candidate": candidate,
+            "candidate_epistemic_status": "unverified_research_candidate",
+            "automatic_answer_promotion": False,
+            "external_model_required": False,
+            "six_faculty_pre_generation": cognitive_context.get("six_faculties", {}),
+            "cognitive_context_for_model": model_context,
+            "prompt_context_token_count": prompt_context_tokens,
+            "six_faculty_candidate_audit": (
+                candidate_review.get("six_faculties", {}) if candidate_review else None
+            ),
+            "governance": {
+                "evidence_assessment": governance,
+                "decision": "defer_candidate_until_independent_validation",
+                "reason": "language-model fluency and held-out token loss do not establish factual correctness",
+            },
+        }
 
     def solve_linear_equation(self, equation: str) -> dict:
         return self.faculties.proof_kernel.solve_linear_equation(equation)

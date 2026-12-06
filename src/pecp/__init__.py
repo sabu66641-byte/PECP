@@ -11,6 +11,7 @@ from .adapters import ObservationAdapter, ObservationAdapterRegistry
 from .runtime import PECPRuntime
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 from .native_model import NativeCharacterLanguageModel, NativeModelDataset
+from .native_neural import ByteBPETokenizer, NativeDecoderOnlyTransformer, NativeTransformerTrainer
 
 __all__ = [
     "CognitiveSnapshot",
@@ -31,6 +32,9 @@ __all__ = [
     "public_research_source_catalog",
     "NativeCharacterLanguageModel",
     "NativeModelDataset",
+    "ByteBPETokenizer",
+    "NativeDecoderOnlyTransformer",
+    "NativeTransformerTrainer",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",

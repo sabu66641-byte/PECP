@@ -244,3 +244,8 @@ about general intelligence.
 PECP includes an optional, CPU-only character n-gram language-model baseline. It supports explicitly authorized training documents, deterministic train/validation separation, incremental count learning, next-character prediction, bounded unverified text continuation, held-out perplexity evaluation, and portable checkpoints. It requires no external model provider or third-party ML package.
 
 This is an initial research baseline, **not** a Transformer or a general-purpose conversational model. Live user conversations are never ingested automatically, generated text is not trusted knowledge, and the model is not connected to the production dialogue answer path until it passes held-out quality and governance gates. See [Native Language Model](docs/native-language-model.md) for usage, limits, and the neural-model roadmap.
+
+
+## Native PECP language model (no external model)
+
+PECP includes a locally trainable byte-level BPE tokenizer and a compact decoder-only Transformer. The neural implementation uses the optional local PyTorch framework (install the CPU wheel from the official PyTorch CPU index), starts from random initialization, and trains only on explicitly authorized local data. It does not call a hosted model, external API, or pretrained model provider. The six-faculty runtime can analyze inputs and audit generated candidates; governance keeps all neural output unverified until independently validated. See docs/native-transformer.md.
