@@ -23,6 +23,13 @@ MIN_HYPOTHESIS_SUPPORT = 6
 MIN_HYPOTHESIS_GAP = 0.20
 MAX_HISTORY_PER_ACTION = 200
 WILSON_Z = 1.645
+FTRL_DIMENSION = 1 << 14
+FTRL_ALPHA = 0.05
+FTRL_BETA = 1.0
+FTRL_L1 = 0.5
+FTRL_L2 = 1.0
+MIN_FTRL_UPDATES = 40
+MIN_FTRL_ACTION_SUPPORT = 12
 
 
 def _features(context: Any) -> dict[str, str]:
@@ -96,6 +103,12 @@ class IncrementalExperienceLearner:
         self._context_refs: dict[tuple[str, str, str], list[str]] = defaultdict(list)
         self._brier_sum = 0.0
         self._brier_count = 0
+        self._brier_by_method: dict[str, list[float]] = {}
+        # FTRL-Proximal sparse online logistic regression. The fixed hash
+        # space bounds memory and keeps feature indices stable across restarts.
+        self._ftrl_z: dict[int, float] = {}
+        self._ftrl_n: dict[int, float] = {}
+        self._ftrl_updates = 0
         self._truncated_contexts = 0
         self._truncated_context_actions = 0
         self._truncated_actions = 0
@@ -106,6 +119,80 @@ class IncrementalExperienceLearner:
         values = counter.setdefault(key, [0, 0])
         values[1] += 1
         values[0] += int(success)
+
+    @staticmethod
+    def _ftrl_index(token: str) -> int:
+        digest = hashlib.blake2b(
+            token.encode("utf-8"), digest_size=8, person=b"PECPFTRL"
+        ).digest()
+        return int.from_bytes(digest, "big") & (FTRL_DIMENSION - 1)
+
+    @classmethod
+    def _ftrl_vector(cls, family: str, context: Any, action: str) -> dict[int, float]:
+        """Build bounded hashed categorical, interaction and numeric features."""
+        tokens: dict[str, float] = {
+            "bias": 1.0,
+            "family:" + family: 1.0,
+            "action:" + action: 1.0,
+            "family_action:" + family + "\\x1f" + action: 1.0,
+        }
+        for key, value in _features(context).items():
+            context_token = f"context:{key}={value}"
+            tokens[context_token] = 1.0
+            tokens[f"family_context:{family}:{key}={value}"] = 1.0
+            tokens[f"action_context:{action}:{key}={value}"] = 1.0
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(numeric):
+                continue
+            magnitude = abs(numeric)
+            sign = "negative" if numeric < 0 else "positive" if numeric > 0 else "zero"
+            bucket = int(math.floor(math.log2(1.0 + magnitude)))
+            tokens[f"numeric_bucket:{key}:{sign}:{bucket}"] = 1.0
+            tokens[f"numeric_scaled:{key}"] = max(-1.0, min(1.0, numeric / (1.0 + magnitude)))
+
+        vector: dict[int, float] = {}
+        for token, value in tokens.items():
+            index = cls._ftrl_index(token)
+            vector[index] = vector.get(index, 0.0) + value
+        return vector
+
+    def _ftrl_weight(self, index: int) -> float:
+        z = self._ftrl_z.get(index, 0.0)
+        n = self._ftrl_n.get(index, 0.0)
+        if abs(z) <= FTRL_L1:
+            return 0.0
+        sign = 1.0 if z > 0 else -1.0
+        return -(z - sign * FTRL_L1) / (
+            (FTRL_BETA + math.sqrt(n)) / FTRL_ALPHA + FTRL_L2
+        )
+
+    @staticmethod
+    def _sigmoid(score: float) -> float:
+        score = max(-35.0, min(35.0, score))
+        return 1.0 / (1.0 + math.exp(-score))
+
+    def _ftrl_predict_vector(self, vector: dict[int, float]) -> float:
+        score = sum(self._ftrl_weight(index) * value for index, value in vector.items())
+        return self._sigmoid(score)
+
+    def _ftrl_update(self, family: str, context: Any, action: str, success: bool) -> None:
+        vector = self._ftrl_vector(family, context, action)
+        probability = self._ftrl_predict_vector(vector)
+        target = 1.0 if success else 0.0
+        for index, value in vector.items():
+            gradient = (probability - target) * value
+            previous_n = self._ftrl_n.get(index, 0.0)
+            sigma = (math.sqrt(previous_n + gradient * gradient) - math.sqrt(previous_n)) / FTRL_ALPHA
+            self._ftrl_z[index] = (
+                self._ftrl_z.get(index, 0.0)
+                + gradient
+                - sigma * self._ftrl_weight(index)
+            )
+            self._ftrl_n[index] = previous_n + gradient * gradient
+        self._ftrl_updates += 1
 
     def _apply_episode(self, episode: dict, seq: int) -> None:
         self._episodes += 1
@@ -134,14 +221,20 @@ class IncrementalExperienceLearner:
             and math.isfinite(float(probability))
             and 0.0 <= float(probability) <= 1.0
         ):
-            self._brier_sum += (float(probability) - float(success)) ** 2
+            error = (float(probability) - float(success)) ** 2
+            self._brier_sum += error
             self._brier_count += 1
+            method = str(episode.get("prediction_method") or "unspecified")[:120]
+            method_values = self._brier_by_method.setdefault(method, [0.0, 0.0])
+            method_values[0] += error
+            method_values[1] += 1.0
 
         actions = self._family_actions[family]
         if action not in actions and len(actions) >= MAX_ACTIONS_PER_FAMILY:
             self._truncated_actions += 1
             return
         actions.add(action)
+        self._ftrl_update(family, episode.get("context"), action, success)
         self._action_history[(family, action)].append(history_item)
         self._increment(self._global, (family, action), success)
 
@@ -216,6 +309,26 @@ class IncrementalExperienceLearner:
         family = str(task_family).strip()[:100]
         action_text = str(action).strip()[:2_000]
         features = _features(context if isinstance(context, dict) else {})
+        global_stats = self._global.get((family, action_text))
+        if (
+            self._ftrl_updates >= MIN_FTRL_UPDATES
+            and global_stats is not None
+            and global_stats[1] >= MIN_FTRL_ACTION_SUPPORT
+        ):
+            probability = self._ftrl_predict_vector(
+                self._ftrl_vector(family, context, action_text)
+            )
+            return {
+                "status": "predicted",
+                "method": "ftrl_proximal_online_logistic",
+                "task_family": family,
+                "action": action_text,
+                "probability": round(probability, 6),
+                "model_updates": self._ftrl_updates,
+                "action_observations": global_stats[1],
+                "feature_dimension": FTRL_DIMENSION,
+                "epistemic_boundary": "predictive_association_not_causal_effect",
+            }
         candidates = []
         for key, value in features.items():
             stats = self._context_action.get((family, key, value, action_text))
@@ -235,7 +348,6 @@ class IncrementalExperienceLearner:
                 **estimate,
             }
 
-        global_stats = self._global.get((family, action_text))
         if global_stats and global_stats[1] >= MIN_RECOMMENDATION_SUPPORT:
             return {
                 "status": "predicted",
@@ -493,6 +605,23 @@ class IncrementalExperienceLearner:
                 round(self._brier_sum / self._brier_count, 6)
                 if self._brier_count else None
             ),
+            "forecast_methods": {
+                method: {
+                    "prediction_count": int(values[1]),
+                    "brier_score": round(values[0] / values[1], 6) if values[1] else None,
+                }
+                for method, values in sorted(self._brier_by_method.items())
+            },
+            "online_predictor": {
+                "name": "FTRL-Proximal sparse logistic regression",
+                "updates": self._ftrl_updates,
+                "nonzero_feature_slots": len(self._ftrl_z),
+                "feature_dimension": FTRL_DIMENSION,
+                "prediction_warmup_updates": MIN_FTRL_UPDATES,
+                "minimum_action_support": MIN_FTRL_ACTION_SUPPORT,
+                "update_mode": "one_prequential_gradient_update_per_measured_episode",
+                "retraining_required": False,
+            },
             "context_buckets_retained": len(self._context_total),
             "context_buckets_skipped_at_memory_bound": self._truncated_contexts,
             "context_action_buckets_skipped_at_memory_bound": self._truncated_context_actions,
