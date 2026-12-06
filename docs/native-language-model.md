@@ -83,7 +83,7 @@ Restore previously saved artifacts using `load_native_language_artifacts(dataset
 
 ## Resource and deployment constraints
 
-The implementation uses only the Python standard library and bounded in-memory count tables. The model does not require a GPU, external API key, paid inference endpoint, or heavyweight ML package. Memory is bounded by `max_contexts`; generation and scoring also have input/output length limits.
+The implementation uses only the Python standard library and bounded in-memory count tables. The model does not require a GPU, external API key, paid inference endpoint, or heavyweight ML package. The dataset has document and total-character limits, while the model is bounded by `max_contexts`; generation and scoring also have input/output length limits. Identical document content is assigned to one split even when source labels differ, preventing a direct train/validation duplicate leak.
 
 A local checkpoint written to a Render Free instance's filesystem is not durable across all restarts, rebuilds, or instance replacement. Durable model continuity requires an independently configured persistent storage target. This change does not create a paid database, disk, or external service.
 
