@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from memory_kernel import MemoryKernel
+from .memory import MemoryKernel
 from .cognition import InternalReasoner
 
 
