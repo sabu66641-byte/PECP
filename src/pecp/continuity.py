@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import os
 import time
 from typing import Any, Callable
@@ -98,6 +99,8 @@ class ContinuityMemoryKernel(MemoryKernel):
         outcome: Any,
         success: bool | None = None,
         predicted_success: bool | None = None,
+        predicted_probability: float | None = None,
+        prediction_method: str | None = None,
         source_refs: list[str] | None = None,
         labels: list[str] | None = None,
     ) -> dict:
@@ -110,6 +113,17 @@ class ContinuityMemoryKernel(MemoryKernel):
             raise ValueError("success must be bool or None")
         if predicted_success is not None and not isinstance(predicted_success, bool):
             raise ValueError("predicted_success must be bool or None")
+        if predicted_probability is not None and (
+            isinstance(predicted_probability, bool)
+            or not isinstance(predicted_probability, (int, float))
+            or not math.isfinite(float(predicted_probability))
+            or not 0.0 <= float(predicted_probability) <= 1.0
+        ):
+            raise ValueError("predicted_probability must be a finite number between 0 and 1")
+        if prediction_method is not None and (
+            not isinstance(prediction_method, str) or len(prediction_method) > 120
+        ):
+            raise ValueError("prediction_method must be a string of at most 120 characters")
 
         refs = [str(value).strip() for value in (source_refs or [])[:20] if str(value).strip()]
         if any(not self._valid_ref(value) for value in refs):
@@ -128,6 +142,10 @@ class ContinuityMemoryKernel(MemoryKernel):
             "outcome": outcome,
             "success": success,
             "predicted_success": predicted_success,
+            "predicted_probability": (
+                float(predicted_probability) if predicted_probability is not None else None
+            ),
+            "prediction_method": prediction_method,
             "source_refs": refs,
             "labels": clean_labels,
         }
@@ -209,6 +227,14 @@ class ContinuityMemoryKernel(MemoryKernel):
             if isinstance(item.get("success"), bool)
             and isinstance(item.get("predicted_success"), bool)
         ]
+        probabilistic = [
+            item for item in episodes
+            if isinstance(item.get("success"), bool)
+            and isinstance(item.get("predicted_probability"), (int, float))
+            and not isinstance(item.get("predicted_probability"), bool)
+            and math.isfinite(float(item["predicted_probability"]))
+            and 0.0 <= float(item["predicted_probability"]) <= 1.0
+        ]
         families: dict[str, dict[str, int]] = {}
         for item in episodes:
             stats = families.setdefault(
@@ -242,6 +268,17 @@ class ContinuityMemoryKernel(MemoryKernel):
                     4,
                 )
                 if predicted else None
+            ),
+            "probabilistic_prediction_count": len(probabilistic),
+            "brier_score": (
+                round(
+                    sum(
+                        (float(item["predicted_probability"]) - float(item["success"])) ** 2
+                        for item in probabilistic
+                    ) / len(probabilistic),
+                    6,
+                )
+                if probabilistic else None
             ),
             "task_families": families,
             "trusted_facts_stale": len(self.stale_facts()),
