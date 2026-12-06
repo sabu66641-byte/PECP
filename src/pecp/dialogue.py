@@ -413,9 +413,20 @@ class PECPDialogue:
         if self_state:
             used["self_subjectivity"].append("実装状態との整合性確認")
 
+        metacognition = governance.get("metacognition", {}) if isinstance(governance.get("metacognition", {}), dict) else {}
+        evidence_assessment = {
+            "evidence_coverage_score": metacognition.get("evidence_coverage_score"),
+            "uncertainty_score": metacognition.get("uncertainty_score"),
+            "calibration_status": metacognition.get("calibration_status", "unavailable"),
+            "traceable_reference_count": metacognition.get("traceable_reference_count", 0),
+            "independent_check_count": metacognition.get("independent_check_count", 0),
+            "sample_count": metacognition.get("sample_count", 0),
+            "warning": metacognition.get("warning", "根拠評価は真偽確率ではありません。"),
+        }
         detail = {
             "intent": intent,
             "confidence": confidence,
+            "evidence_assessment": evidence_assessment,
             "evidence_refs": refs,
             "relevant_memory_count": len(trusted),
             "related_conversation_count": len(related),
