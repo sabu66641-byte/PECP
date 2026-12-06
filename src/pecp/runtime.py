@@ -203,8 +203,8 @@ class PECPRuntime:
             model_context, ensure_ascii=False, separators=(",", ":")
         )[:1_200]
         model_prompt = (
-            context_text + "\\nUSER_INPUT\\n" + prompt[:500]
-            + "\\nCANDIDATE_CONTINUATION"
+            context_text + "\nUSER_INPUT\n" + prompt[:500]
+            + "\nCANDIDATE_CONTINUATION"
         )
         tokenizer = self.native_transformer.tokenizer
         model = self.native_transformer.model
