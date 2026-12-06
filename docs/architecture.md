@@ -211,3 +211,21 @@ This is a functional self-model and first-person operational representation. It 
 - Self-model: `update_self_model`, `inspect_self_model`, `revise_self_belief`.
 
 All mechanisms have fixed input, depth, state-count or record-count limits. Bounded-out/unsupported states are first-class outcomes, not silently converted into successful reasoning.
+
+
+## 11. Cross-faculty integration and further capability deepening
+
+Each `think` cycle now emits a `cognitive_cycle` integration record. It cross-checks the six faculty outputs, records their dependency flow, and selects bounded next actions:
+- resolve unresolved references when context similarity is weak;
+- decompose or clarify unsupported formal tasks;
+- distinguish numerical computation from proof;
+- reject any proof result lacking an independent valid certificate;
+- seek independent evidence when no relevant trusted semantic memory is available;
+- falsify all newly generated ideas, concepts and theories;
+- halt promotion when the persistent self-model fails consistency checks.
+
+The mathematical extension adds exact rational single-variable linear equation solving. It normalizes both sides into sparse rational polynomials, rejects nonlinear/multivariable equations, classifies identity/no-solution cases, and returns a zero-residual substitution certificate for solved equations.
+
+The reader now reports contextual similarity and semantic relation candidates with explicit ambiguity signals. Memory retrieval includes conceptual candidates and theory candidates but marks them `trusted_fact=false`. Generated creative proposals include alternative explanations and a falsification protocol. The persistent self-state records a compact faculty-state summary. Expensive episode-wide concept/theory mining runs every fifth turn or on explicit request, and candidate-event retrieval is bounded to the latest 2,000 journal events.
+
+The integration record is a governance and observability layer, not a hidden claim of autonomous general reasoning. All candidate knowledge remains untrusted until independently validated.
