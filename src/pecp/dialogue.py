@@ -124,7 +124,7 @@ def _intent(prompt: str) -> str:
         return "organize"
     if any(x in source for x in ("比較", "違い", "どちらが", "どっちが")):
         return "compare"
-    if any(x in source for x in ("もっと詳しく", "もう少し詳しく", "具体的に説明", "掘り下げ", "続けて", "その続き", "それは", "これは", "なぜそう")) and len(source) <= 160:
+    if any(x in source for x in ("詳しく", "もっと", "具体的に説明", "掘り下げ", "続けて", "その続き", "それは", "それを", "これを", "これは", "なぜそう")) and len(source) <= 160:
         return "follow_up"
     if source.count("\n") >= 2 or sum(source.count(mark) for mark in ("条件", "ただし", "必須", "優先", "なお")) >= 2:
         return "multi_condition"
