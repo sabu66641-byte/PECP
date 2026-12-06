@@ -388,25 +388,27 @@ class PECPDialogue:
             else:
                 reply = "整理したい文章や条件を送ってください。目的・必須条件・制約・未確定事項に分けます。"
         elif intent == "follow_up":
-            if previous:
-                topic = previous["user"][:180]
-                previous_reply = previous["assistant"][:320]
-                reply = (
-                    f"前の会話「{topic}」の続きとして受け取りました。\n"
-                    f"前回は「{previous_reply}」と回答しています。\n"
-                    "どの部分を詳しく扱うか、対象を一つ指定してください。"
-                )
-                confidence = {"level": "medium", "basis": "同じ会話の直近の発言と回答を参照しました。", "verified": True}
-            elif related:
-                item = related[0]
-                reply = (
-                    f"関連する過去の会話として「{item['user'][:160]}」が見つかりました。"
-                    "この話題の続きとして扱ってよいですか？"
-                )
-                confidence = {"level": "medium", "basis": "過去会話の語句の重なりによる候補検索です。", "verified": False}
+            previous_reply = _short_context(previous.get("assistant"), 600) if previous else ""
+            if previous and focus and trusted:
+                reply = _text(trusted[0].get("content"), 1_200)
+                confidence = {"level": "medium", "basis": "直前の文脈で特定した対象に関する、検証済み保存記録を参照しました。", "verified": False}
+            elif previous and focus and any(word in prompt for word in ("意味", "どういう", "何のこと")):
+                reply = f"この会話での「{focus}」は、直前に話していた対象を指しています。"
+                if previous_reply:
+                    reply += f" 直前の回答では「{previous_reply}」と説明していました。"
+                confidence = {"level": "medium", "basis": "同じ会話の参照候補を使いました。", "verified": False}
+            elif previous and focus and any(word in prompt for word in ("詳しく", "具体的", "掘り下げ")):
+                reply = f"「{focus}」を続けて扱います。"
+                if previous_reply:
+                    reply += f" 直前の回答は「{previous_reply}」でした。"
+                reply += " そこから先の説明に使える検証済み情報は、現在の記憶には十分ありません。"
+                confidence = {"level": "low", "basis": "会話対象は特定できましたが、追加説明を裏付ける記録が不足しています。", "verified": False}
+            elif previous and previous_reply:
+                reply = f"直前の話題は「{_short_context(previous.get('user'), 180)}」です。どの語句や内容を指しているか確認させてください。"
+                confidence = {"level": "low", "basis": "参照先を一意に特定できませんでした。", "verified": False}
             else:
-                reply = "続きとして扱う対象が見つかりませんでした。どの話題についてでしょうか？"
-        elif intent == "ideation":
+                reply = "続きとして扱う会話が見つかりませんでした。どの話題のことか教えてください。"
+                elif intent == "ideation":
             ideas = emergence.get("ideas", []) if isinstance(emergence.get("ideas", []), list) else []
             proposals = []
             for item in ideas[:3]:
