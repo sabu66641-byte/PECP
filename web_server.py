@@ -62,7 +62,11 @@ def _items(values: Any, limit: int = 3) -> list[str]:
 
 
 def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
-    """Translate inspectable PECP output into a transparent chat response."""
+    """Compose a user-facing answer from PECP's measured native outputs.
+
+    This is deliberately a bounded response composer, not a claim that PECP
+    contains a pretrained general-purpose language model.
+    """
     faculties = report.get("six_faculties", {})
     if not isinstance(faculties, dict):
         faculties = {}
@@ -78,17 +82,67 @@ def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
     emergence = faculties.get("emergence_expression", {})
     if not isinstance(emergence, dict):
         emergence = {}
+    self_data = faculties.get("self_subjectivity", {})
+    if not isinstance(self_data, dict):
+        self_data = {}
+    self_model = self_data.get("self_model", {})
+    if not isinstance(self_model, dict):
+        self_model = {}
     cycle = report.get("cognitive_cycle", {})
     if not isinstance(cycle, dict):
         cycle = {}
 
+    prompt = _short(report.get("input"), 4_000).strip()
+    lower = prompt.casefold()
+    key_terms = _items(
+        [x.get("term", "") if isinstance(x, dict) else x for x in understanding.get("key_terms", [])],
+        8,
+    )
+    recalled_count = memory.get("result_count", 0)
+    ideas = _items(emergence.get("ideas", []), 2)
     status = reasoning.get("status")
-    answer_lines = ["入力を受け取り、PECP自身の六能力を通じた内部処理を実行しました。"]
-    if status in {"computed", "solved", "proved"}:
+    answer_lines: list[str]
+
+    greeting = bool(re.search(
+        r"^(hi|hello|hey|こんにちは|こんばんは|おはよう|やあ|もしもし)[!！。,.、\s]*$",
+        prompt, re.IGNORECASE
+    ))
+    asks_identity = any(term in prompt for term in ("あなたは誰", "君は誰", "自己モデル", "自分について", "あなた自身"))
+    asks_capabilities = any(term in prompt for term in ("何ができる", "できること", "能力", "機能", "推論能力"))
+    asks_emergence = any(term in prompt for term in ("仮説", "創発", "新しいアイデア", "概念を"))
+    asks_reasoning = any(term in prompt for term in ("計算:", "計算：", "calculate:", "math:", "方程式:", "方程式：", "solve:", "equation:", "論理:", "論理：", "logic:"))
+
+    if greeting:
+        answer_lines = [
+            "こんにちは。PECPです。",
+            "会話を始められます。考えたいことや、整理したい問題をそのまま入力してください。",
+        ]
+    elif asks_identity:
+        mission = _short(self_model.get("mission"), 400)
+        answer_lines = [
+            "私はPECPです。創発と統制を一体として扱い、経験・記憶・推論を継続的に更新することを目的としています。",
+        ]
+        if mission:
+            answer_lines.append("現在の自己モデルに記録された目的: " + mission)
+        answer_lines.append(
+            "現在の自己モデルは運用状態の表現です。これだけで意識や主観的体験が成立したとは判断していません。"
+        )
+    elif asks_capabilities:
+        answer_lines = [
+            "現在、PECP内部で実行できる主な処理は次のとおりです。",
+            "・数値計算、一次方程式、命題論理、限定された形式証明",
+            "・文章の分割、要約、語句抽出、文脈の類似度評価",
+            "・永続ジャーナルからの関連記憶検索",
+            "・反証方法を伴う仮説候補の生成",
+            "・六能力間の整合性監査、経験学習、自己モデル更新",
+            "",
+            "一方、任意の話題に対する流暢な一般知識回答、画像理解、音声対話、リアルタイム検索を自律的に行う能力は、現状のWebチャットには統合されていません。",
+        ]
+    elif status in {"computed", "solved", "proved"}:
         result = reasoning.get("value", reasoning.get("solution", reasoning.get("result")))
         if result is None:
             result = reasoning.get("message") or reasoning.get("status")
-        answer_lines = ["**推論処理の結果**", _short(result, 500)]
+        answer_lines = ["推論処理の結果: " + _short(result, 500)]
         if status == "proved":
             verification = reasoning.get("verification", {})
             answer_lines.append(
@@ -99,28 +153,46 @@ def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
             if certificate:
                 answer_lines.append("検算情報: " + _short(certificate, 300))
     elif status == "unsupported_or_invalid":
-        answer_lines.append("この入力は、現在の形式推論器が扱える範囲として確認できませんでした。問題を小さく分けるか、条件を明確にする必要があります。")
+        answer_lines = [
+            "この入力は、現在の形式推論器では処理できませんでした。",
+            "式・前提・求めたい結論を分けて書くと、対応できる範囲か判定しやすくなります。",
+        ]
+    elif asks_emergence and ideas:
+        answer_lines = [
+            "入力をもとに、検証前の仮説候補を生成しました。",
+            *["・" + idea for idea in ideas],
+            "これらは事実として確定した知識ではありません。次に、予測と反証条件を個別に定める必要があります。",
+        ]
+    else:
+        summary = _short(understanding.get("extractive_summary"), 700)
+        intent = understanding.get("intent_hypothesis", "statement_or_unknown")
+        if summary:
+            answer_lines = [
+                "入力を次の内容として受け取りました。",
+                "「" + summary + "」",
+            ]
+            if intent == "question":
+                answer_lines.append(
+                    "質問の対象や条件をもう少し具体化してもらえれば、PECPの記憶・形式推論・仮説生成のどれで扱えるかを判定します。"
+                )
+            else:
+                answer_lines.append(
+                    "この内容について、何を知りたいか、何を比較・検証したいかを指定してください。"
+                )
+        else:
+            answer_lines = [
+                "メッセージを受け取りました。",
+                "この入力だけでは、意図や求められている答えを十分に特定できませんでした。もう少し詳しく教えてください。",
+            ]
 
-    key_terms = _items(
-        [x.get("term", "") if isinstance(x, dict) else x for x in understanding.get("key_terms", [])],
-        8,
-    )
-    if key_terms:
-        answer_lines.extend(["", "認識した主な語句: " + "、".join(key_terms)])
-    ambiguity = understanding.get("ambiguity_report", {})
-    if isinstance(ambiguity, dict) and ambiguity.get("requires_clarification"):
-        answer_lines.extend(["", "文脈に曖昧な参照があります。どの対象を指しているか確認が必要です。"])
-
-    recalled_count = memory.get("result_count", 0)
-    if isinstance(recalled_count, int) and recalled_count:
+    if key_terms and not (greeting or asks_identity or asks_capabilities):
+        answer_lines.extend(["", "認識した語句: " + "、".join(key_terms)])
+    if isinstance(recalled_count, int) and recalled_count and not (asks_identity or asks_capabilities):
         answer_lines.extend(["", f"関連する記憶を {recalled_count} 件検索しました。"])
-
-    ideas = _items(emergence.get("ideas", []), 2)
-    if ideas:
+    if asks_emergence and ideas and not any("仮説候補" in line for line in answer_lines):
         answer_lines.extend(["", "創発候補（未検証）:"])
         answer_lines.extend("・" + item for item in ideas)
 
-    answer_lines.extend(["", "これはPECPの現在の内部処理結果です。未実装の自然言語生成能力を装って回答を作ることはしていません。"])
     faculty_status = cycle.get("faculty_status", {})
     if not isinstance(faculty_status, dict):
         faculty_status = {}
