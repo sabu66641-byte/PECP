@@ -411,6 +411,56 @@ class ProofKernel:
         trace.append({"step": counter[0], "rule": rule, "conclusion": result})
         return result
 
+    def solve_linear_equation(self, equation: str) -> dict:
+        """Solve a single-variable linear polynomial equation with exact rational arithmetic."""
+        if not isinstance(equation, str) or len(equation) > 512:
+            return {"status": "unsupported_or_invalid", "reason": "equation_input_limit"}
+        parts = re.split(r"(?<![<>=!])=(?!=)", equation)
+        if len(parts) != 2 or not all(part.strip() for part in parts):
+            return {"status": "unsupported_or_invalid", "reason": "equation_must_contain_one_equals_sign"}
+        try:
+            left = PolynomialNormalizer.normalize(parts[0])
+            right = PolynomialNormalizer.normalize(parts[1])
+            difference = PolynomialNormalizer._add(left, right, -1)
+            variables = sorted({
+                name for polynomial in (left, right)
+                for monomial in polynomial for name, _ in monomial
+            })
+            if len(variables) != 1:
+                return {"status": "unsupported_or_invalid", "reason": "exactly_one_variable_required"}
+            variable = variables[0]
+            if any(sum(power for _, power in monomial) > 1 or
+                   any(name != variable for name, _ in monomial) for monomial in difference):
+                return {"status": "unsupported_or_invalid", "reason": "equation_must_be_linear"}
+            coefficient = difference.get(((variable, 1),), Fraction(0))
+            constant = difference.get((), Fraction(0))
+            if coefficient == 0:
+                return {
+                    "status": "identity" if constant == 0 else "no_solution",
+                    "variable": variable,
+                    "method": "exact_rational_polynomial_analysis",
+                }
+            solution = -constant / coefficient
+            residual = coefficient * solution + constant
+            if residual != 0:
+                raise ArithmeticError("solution_certificate_failed")
+            value = solution.numerator if solution.denominator == 1 else f"{solution.numerator}/{solution.denominator}"
+            return {
+                "status": "solved",
+                "equation": equation,
+                "solution": {variable: value},
+                "exact": True,
+                "certificate": {
+                    "coefficient": f"{coefficient.numerator}/{coefficient.denominator}",
+                    "constant": f"{constant.numerator}/{constant.denominator}",
+                    "substitution_residual": "0",
+                },
+                "method": "exact_rational_linear_equation",
+                "scope": "single-variable linear polynomial equations only",
+            }
+        except (SyntaxError, TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+            return {"status": "unsupported_or_invalid", "reason": str(exc)}
+
     def prove_tautology(self, expression: str) -> dict:
         table = self.propositional_engine.truth_table(expression)
         if table.get("status") != "evaluated" or table.get("classification") != "tautology":
@@ -1106,7 +1156,7 @@ class PersistentSelfModel:
     IDENTITY = "PECP"
     ALLOWED_STATE_FIELDS = {
         "current_focus", "current_objective", "active_plan", "attention_targets",
-        "resource_state", "uncertainty_state", "affect_appraisal", "last_observation",
+        "resource_state", "uncertainty_state", "affect_appraisal", "faculty_state", "last_observation",
     }
 
     def __init__(self, kernel: Any) -> None:

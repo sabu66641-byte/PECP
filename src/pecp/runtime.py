@@ -29,6 +29,9 @@ class PECPRuntime:
             prompt, context=context, memory_limit=memory_limit, session_id=session_id
         )
 
+    def solve_linear_equation(self, equation: str) -> dict:
+        return self.faculties.proof_kernel.solve_linear_equation(equation)
+
     def prove_tautology(self, expression: str) -> dict:
         return self.faculties.proof_kernel.prove_tautology(expression)
 

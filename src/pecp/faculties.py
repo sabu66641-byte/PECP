@@ -360,6 +360,20 @@ class UnderstandingReading:
             if marker in source.casefold()
         ]
         abstraction = self.abstract(source)
+        semantic_frame = LongContextManager.semantic_relations(source)
+        current_terms = set(tokens)
+        prior_terms = set(_tokens(prior_context or ""))
+        overlap_count = len(current_terms & prior_terms)
+        context_similarity = (
+            overlap_count / math.sqrt(len(current_terms) * len(prior_terms))
+            if current_terms and prior_terms else 0.0
+        )
+        contextual_summary = {
+            "prior_context_available": bool(prior_context),
+            "shared_term_count": overlap_count,
+            "similarity": round(context_similarity, 4),
+            "continuity_signal": "strong" if context_similarity >= 0.25 else "weak" if context_similarity > 0 else "not_detected",
+        }
         return {
             "status": "analysed",
             "character_count": len(source),
@@ -370,9 +384,16 @@ class UnderstandingReading:
             "key_terms": key_terms,
             "abstraction": abstraction,
             "prior_context_overlap_detected": context_link,
+            "contextual_similarity": contextual_summary,
+            "semantic_frame": semantic_frame,
+            "ambiguity_report": {
+                "unresolved_reference_count": len(unresolved_references),
+                "unresolved_reference_cues": unresolved_references,
+                "requires_clarification": bool(unresolved_references) and context_similarity < 0.15,
+            },
             "unresolved_reference_cues": unresolved_references,
             "affect_appraisal": self.appraise_affect(source),
-            "method": "bounded_extractive_and_lexical_analysis",
+            "method": "bounded_contextual_discourse_and_lexical_analysis",
             "limitations": [
                 "Lexical overlap is not full semantic understanding.",
                 "Pronoun cues are detected but not reliably resolved.",
@@ -457,6 +478,30 @@ class KnowledgeMemory:
                     "source_refs": episode.get("source_refs", []),
                     "similarity": round(score, 4),
                 })
+        for event in self.kernel.read_events():
+            event_type = event.get("event_type")
+            payload = event.get("payload", {})
+            if event_type not in {"concept_candidate_created", "theory_candidate_created"}:
+                continue
+            if event_type == "concept_candidate_created":
+                rendered = " ".join(payload.get("components", [])) + " " + str(payload.get("definition_candidate", ""))
+                memory_type = "candidate_concept"
+                candidate_id = payload.get("concept_id")
+            else:
+                rendered = str(payload.get("hypothesis", "")) + " " + str(payload.get("prediction", ""))
+                memory_type = "candidate_theory"
+                candidate_id = payload.get("theory_id")
+            score = self._score(terms, rendered)
+            if score > 0:
+                candidates.append({
+                    "memory_type": memory_type,
+                    "candidate_id": candidate_id,
+                    "content": rendered[:600],
+                    "status": payload.get("status", "unverified_candidate"),
+                    "source_refs": payload.get("support_episode_ids", []),
+                    "similarity": round(score, 4),
+                    "trusted_fact": False,
+                })
         for family, policy in self.skill_learner.latest_skills().items():
             rendered = family + " " + json.dumps(policy.get("rules", []), ensure_ascii=False)
             score = self._score(terms, rendered)
@@ -473,7 +518,8 @@ class KnowledgeMemory:
             "query": _safe_text(query, 1_000),
             "results": candidates[:limit],
             "result_count": min(len(candidates), limit),
-            "memory_sources": ["trusted_semantic", "episodic", "validated_procedural"],
+            "memory_sources": ["trusted_semantic", "episodic", "validated_procedural", "candidate_concept", "candidate_theory"],
+            "candidate_knowledge_kept_untrusted": True,
             "untrusted_observations_promoted": False,
         }
 
@@ -513,6 +559,15 @@ class CreativeExpression:
                     "proposal": text,
                     "test": "Define a measurable prediction, search for a counterexample, and compare against a baseline.",
                     "epistemic_status": "unverified_hypothesis",
+                    "alternative_explanations": [
+                        "The observed relationship may be coincidental.",
+                        "A hidden variable may explain the pattern.",
+                    ],
+                    "falsification_protocol": [
+                        "State a measurable prediction before testing.",
+                        "Compare against a frozen baseline.",
+                        "Search for a counterexample and record failed predictions.",
+                    ],
                 })
         return {
             "status": "generated" if candidates else "insufficient_input",
@@ -659,28 +714,30 @@ class CognitiveArchitecture:
 
     FACULTIES = {
         "thought_reasoning": [
-            "bounded arithmetic", "propositional truth tables", "forward inference",
+            "bounded arithmetic", "exact rational linear equation solving",
+            "propositional truth tables", "proof checking", "forward inference",
             "dependency planning", "problem decomposition",
         ],
         "understanding_reading": [
-            "text segmentation", "extractive summarization", "contextual lexical overlap",
-            "abstraction cues", "tentative perspective appraisal",
+            "text segmentation", "extractive summarization", "context similarity scoring",
+            "semantic relation hypotheses", "ambiguity detection", "abstraction cues",
+            "tentative perspective appraisal",
         ],
         "knowledge_memory": [
             "trusted semantic recall", "episodic recall", "validated procedural recall",
-            "provenance-aware retrieval",
+            "candidate concept/theory retrieval", "provenance-aware retrieval",
         ],
         "emergence_expression": [
             "testable reframings", "analogy proposals", "hypothesis combinations",
-            "structured expression",
+            "alternative explanations", "explicit falsification protocols", "structured expression",
         ],
         "governance_judgement": [
-            "uncertainty estimation", "evidence coverage", "hard-constraint decisions",
-            "held-out performance awareness",
+            "uncertainty estimation", "evidence coverage", "cross-faculty consistency audit",
+            "bounded next-action selection", "hard-constraint decisions", "held-out performance awareness",
         ],
         "self_subjectivity": [
-            "persistent operational identity", "capability self-model",
-            "mission-relative stance", "bounded affect appraisal",
+            "persistent operational identity", "six-faculty state continuity",
+            "capability self-model", "mission-relative stance", "bounded affect appraisal",
         ],
     }
 
@@ -715,6 +772,58 @@ class CognitiveArchitecture:
             ],
         }
 
+    @staticmethod
+    def _integrate_cycle(
+        understanding: dict,
+        reasoning: dict,
+        recalled: dict,
+        ideas: dict,
+        concepts: dict,
+        theories: dict,
+        self_update: dict,
+    ) -> dict:
+        """Cross-check the six faculties and select bounded next actions."""
+        actions = []
+        if understanding.get("ambiguity_report", {}).get("requires_clarification"):
+            actions.append({"action": "resolve_reference", "reason": "unresolved_reference_with_weak_context"})
+        if reasoning.get("status") in {"unsupported_or_invalid", "not_applicable"}:
+            actions.append({"action": "decompose_or_clarify_problem", "reason": "no_verified_formal_solution"})
+        if reasoning.get("status") == "computed":
+            actions.append({"action": "distinguish_computation_from_proof", "reason": "numeric_result_is_not_a_general_proof"})
+        if reasoning.get("status") == "proved" and not reasoning.get("verification", {}).get("valid", False):
+            actions.append({"action": "reject_unverified_proof", "reason": "proof_certificate_not_independently_validated"})
+        if not any(item.get("memory_type") == "trusted_semantic" for item in recalled.get("results", [])):
+            actions.append({"action": "seek_independent_evidence", "reason": "no_relevant_trusted_semantic_memory"})
+        if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories"):
+            actions.append({"action": "falsify_emergent_candidates", "reason": "generated_candidates_are_not_facts"})
+        consistency = self_update.get("consistency", {})
+        if not consistency.get("consistent", False):
+            actions.append({"action": "halt_state_promotion", "reason": "self_model_consistency_failure"})
+        faculty = {
+            "thought_reasoning": "verified" if reasoning.get("status") == "proved" and reasoning.get("verification", {}).get("valid") else "bounded_or_unverified",
+            "understanding_reading": understanding.get("status", "unknown"),
+            "knowledge_memory": "retrieved" if recalled.get("result_count", 0) else "no_relevant_recall",
+            "emergence_expression": "candidate_generated" if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories") else "no_candidate",
+            "governance_judgement": "consistent" if consistency.get("consistent", False) else "review_required",
+            "self_subjectivity": "functional_state_persisted" if self_update.get("model", {}).get("version") else "unavailable",
+        }
+        return {
+            "architecture": "integrated_six_faculty_cycle",
+            "faculty_status": faculty,
+            "dependency_flow": [
+                ["understanding_reading", "thought_reasoning"],
+                ["knowledge_memory", "thought_reasoning"],
+                ["thought_reasoning", "emergence_expression"],
+                ["emergence_expression", "governance_judgement"],
+                ["knowledge_memory", "governance_judgement"],
+                ["governance_judgement", "self_subjectivity"],
+                ["self_subjectivity", "understanding_reading"],
+            ],
+            "next_actions": actions[:8],
+            "promotion_policy": "No generated hypothesis, concept, theory, or unverified proof is promoted to trusted knowledge.",
+            "consciousness_status": "not_established",
+        }
+
     def process(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
         text = _safe_text(prompt)
         context_state = self.context_manager.update(
@@ -725,7 +834,10 @@ class CognitiveArchitecture:
         recalled = self.memory.retrieve(text, limit=memory_limit)
         lower = text.casefold()
         reasoning: dict[str, Any] = {"status": "not_applicable", "method": "no_explicit_formal_task"}
-        if lower.startswith(("計算:", "計算：", "calculate:", "math:")):
+        if lower.startswith(("方程式:", "方程式：", "solve:", "equation:")):
+            expression = re.sub(r"^(方程式[:：]|solve:|equation:)\s*", "", text, flags=re.IGNORECASE)
+            reasoning = self.proof_kernel.solve_linear_equation(expression)
+        elif lower.startswith(("計算:", "計算：", "calculate:", "math:")):
             expression = re.sub(r"^(計算[:：]|calculate:|math:)\s*", "", text, flags=re.IGNORECASE)
             reasoning = self.reasoner.calculate(expression, (context or {}).get("variables"))
         elif lower.startswith(("論理:", "論理：", "logic:")):
@@ -754,24 +866,39 @@ class CognitiveArchitecture:
                 "memory_result_count": recalled.get("result_count", 0),
             },
             "affect_appraisal": perspective_appraisal,
+            "faculty_state": {
+                "reasoning_status": reasoning.get("status"),
+                "reading_status": understanding.get("status"),
+                "retrieval_count": recalled.get("result_count", 0),
+                "generated_idea_count": len(ideas.get("ideas", [])),
+                "concept_candidate_count": len(concept_candidates.get("concepts", [])),
+                "theory_candidate_count": len(theory_candidates.get("theories", [])),
+            },
             "last_observation": {
                 "session_id": session_id,
                 "intent": context_state["current_message"]["intent"],
                 "message_id": context_state["current_message"]["message_id"],
             },
         })
+        cycle_integration = self._integrate_cycle(
+            understanding, reasoning, recalled, ideas, concept_candidates,
+            theory_candidates, self_update
+        )
         return {
             "status": "processed",
             "input": text,
+            "cognitive_cycle": cycle_integration,
             "six_faculties": {
                 "thought_reasoning": {
                     "result": reasoning,
+                    "formal_scope": "bounded symbolic procedures; unsupported problems abstain",
                     "decomposition": understanding.get("sentences", [])[:12],
                 },
                 "understanding_reading": {
                     **understanding,
                     "persistent_context": context_state,
                     "intent_confidence": 0.35 if context_state["current_message"]["intent"] != "statement_or_unknown" else 0.15,
+                    "intent_is_hypothesis": True,
                 },
                 "knowledge_memory": {
                     **recalled,

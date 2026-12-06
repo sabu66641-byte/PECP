@@ -185,3 +185,17 @@ This provides a persistent functional perspective and internal-state model. It d
 ## License
 
 No license has been selected. All rights reserved by default until the project owner chooses otherwise.
+
+
+## Further six-faculty deepening
+
+The integrated cognitive cycle now cross-checks the outputs of all six faculties and produces bounded next actions instead of presenting each faculty as an isolated report.
+
+- **Thought and reasoning:** exact single-variable linear equation solving over rational coefficients, with a substitution residual certificate. Use `PECPRuntime.solve_linear_equation("2*x + 3 = 7")` or the `solve:` prefix in `think`.
+- **Understanding and reading:** context-similarity measurements, discourse relation candidates, and explicit ambiguity/clarification signals.
+- **Knowledge and memory:** concept and theory candidates are retrievable alongside semantic, episodic and procedural memories, while remaining explicitly untrusted.
+- **Emergence and expression:** every generated idea now includes alternative explanations and a falsification protocol.
+- **Governance and judgement:** the integrated cycle detects unsupported reasoning, unverified proof claims, missing trusted evidence, and self-model consistency failures, then proposes bounded next actions.
+- **Self and subjectivity:** each persistent self-state records a compact six-faculty state summary so later cycles can inspect what PECP actually did.
+
+These are inspectable bounded capabilities, not a claim of complete mathematics, human-equivalent understanding, or phenomenal consciousness.

@@ -231,3 +231,50 @@ def test_invalid_self_model_state_and_unreferenced_belief_revision_are_rejected(
         runtime.update_self_model({"arbitrary_authority": True})
     with pytest.raises(ValueError, match="traceable_evidence"):
         runtime.revise_self_belief("b", "x", "y", evidence_refs=[], reason="no evidence")
+
+def test_exact_linear_equation_solver_handles_rationals_and_degenerate_cases():
+    runtime = PECPRuntime(":memory:")
+    solved = runtime.solve_linear_equation("2*x + 3 = 7")
+    assert solved["status"] == "solved"
+    assert solved["solution"] == {"x": 2}
+    assert solved["certificate"]["substitution_residual"] == "0"
+
+    rational = runtime.solve_linear_equation("3*x = 1")
+    assert rational["solution"] == {"x": "1/3"}
+    assert runtime.solve_linear_equation("x + 1 = x + 2")["status"] == "no_solution"
+    assert runtime.solve_linear_equation("x + 1 = 1 + x")["status"] == "identity"
+    assert runtime.solve_linear_equation("x**2 = 4")["reason"] == "equation_must_be_linear"
+
+
+def test_integrated_cycle_cross_checks_six_faculties_and_sets_next_actions():
+    runtime = PECPRuntime(":memory:")
+    report = runtime.think("それを計算してください。", session_id="integrated")
+    cycle = report["cognitive_cycle"]
+    assert cycle["architecture"] == "integrated_six_faculty_cycle"
+    assert len(cycle["faculty_status"]) == 6
+    assert any(item["action"] == "resolve_reference" for item in cycle["next_actions"])
+    assert any(item["action"] == "seek_independent_evidence" for item in cycle["next_actions"])
+    assert cycle["consciousness_status"] == "not_established"
+
+
+def test_contextual_reading_exposes_semantic_frame_and_similarity():
+    runtime = PECPRuntime(":memory:")
+    runtime.think("因果モデルの検証を開始します。", session_id="reader")
+    report = runtime.think("その検証を続けます。", session_id="reader")
+    reader = report["six_faculties"]["understanding_reading"]
+    assert "semantic_frame" in reader
+    assert reader["contextual_similarity"]["prior_context_available"] is True
+    assert "ambiguity_report" in reader
+
+
+def test_conceptual_memory_retrieval_keeps_candidates_untrusted(tmp_path):
+    runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
+    runtime.discover_concepts(
+        ["causal model and observation", "causal model and observation"],
+        minimum_support=2,
+    )
+    result = runtime.faculties.memory.retrieve("causal model", limit=20)
+    candidate_rows = [row for row in result["results"] if row["memory_type"] == "candidate_concept"]
+    assert candidate_rows
+    assert all(row["trusted_fact"] is False for row in candidate_rows)
+
