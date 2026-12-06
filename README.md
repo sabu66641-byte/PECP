@@ -43,7 +43,8 @@ The key difference is **incremental, versioned state evolution**, not periodic r
 - Persistent, append-only, SHA-256 hash-chained memory.
 - Episodic records for context, action, outcome, success, and predicted success.
 - Rolling success, prediction-accuracy, and Brier-score metrics, including per-task-family breakdowns.
-- Event-sourced online learning: each scored episode updates only the affected action/context statistics; a restart reconstructs the same model from the journal without neural-weight retraining.
+- Event-sourced online learning: each scored episode updates only the affected action/context statistics and performs one bounded FTRL-Proximal gradient update; a restart reconstructs the model from the journal without neural-weight retraining.
+- Multi-feature outcome prediction combines Bayesian categorical backoff with a sparse, hashed online logistic model for unseen context combinations. Forecasts are logged prequentially and evaluated with per-method Brier scores; recommendations still require separate uncertainty-aware evidence.
 - Context-conditioned Bayesian outcome estimates, uncertainty intervals, conservative comparative recommendations, and action-specific drift abstention.
 - PECP-generated observation agendas and falsifiable observational hypotheses from accumulated experience; hypotheses remain untrusted.
 - Explicitly registered passive observation adapters that let the normal continuous loop collect traceable measurements and feed them back into online learning without executing generated actions.
