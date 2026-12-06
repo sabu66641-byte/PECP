@@ -46,6 +46,7 @@ The key difference is **incremental, versioned state evolution**, not periodic r
 - Event-sourced online learning: each scored episode updates only the affected action/context statistics; a restart reconstructs the same model from the journal without neural-weight retraining.
 - Context-conditioned Bayesian outcome estimates, uncertainty intervals, conservative comparative recommendations, and action-specific drift abstention.
 - PECP-generated observation agendas and falsifiable observational hypotheses from accumulated experience; hypotheses remain untrusted.
+- Explicitly registered passive observation adapters that let the normal continuous loop collect traceable measurements and feed them back into online learning without executing generated actions.
 - Optional expiry windows for independently attested, time-sensitive facts; a reviewer must set the TTL, and expired facts are excluded from trusted retrieval.
 - Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation. The current reviewer allowlist is configuration-based, not cryptographic proof of a person's identity.
 - Continuous process mode with graceful SIGINT/SIGTERM handling and exponential backoff for transient I/O failures.
@@ -77,7 +78,7 @@ Run as a persistent process:
 python pecp_engine.py --continuous --interval 60
 ```
 
-The process resumes from the same journal after a restart. In Python, use `runtime.recommend_action("task_family", context)` to request a validated skill recommendation; the result is advisory and does not execute actions. Actual 24/7 availability still depends on a host, durable storage, network access for any external observations, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
+The process resumes from the same journal after a restart. In Python, use `runtime.recommend_action("task_family", context)` to request an advisory recommendation. To enable active observation, explicitly register an operator-provided passive adapter with `runtime.register_observation_adapter(adapter)`; the continuous cycle will call only its `observe(request)` method for supported task families. PECP never dynamically loads generated adapters or executes suggested actions. Actual 24/7 availability still depends on a host, durable storage, observation sources, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
 
 See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous-operation.md), and [Chaos–Cosmos research](docs/chaos-cosmos.md).
 
