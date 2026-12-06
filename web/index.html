@@ -36,7 +36,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .top-left{display:flex;align-items:center;gap:12px;min-width:0}
 .top-title{font-size:12px;color:#b9b9bd;font-weight:550}
 .connection{display:flex;align-items:center;gap:8px;color:#a1a1a5;font-size:10px;white-space:nowrap}
-.status-dot{width:7px;height:7px;border-radius:50%;background:#85858a;box-shadow:0 0 0 3px #85858a1c}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#77777d;box-shadow:0 0 0 3px #77777d22;transition:background .18s,box-shadow .18s}.status-dot.online{background:#22c55e;box-shadow:0 0 0 3px #22c55e22,0 0 10px #22c55e66}.status-dot.busy{background:#d6a64a;box-shadow:0 0 0 3px #d6a64a22}
 .mobile-menu,.mobile-brand{display:none}
 .content{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}
 .thread{width:min(900px,calc(100% - 72px));min-height:100%;margin:0 auto;padding:14px 0 28px;display:flex;flex-direction:column}
@@ -85,7 +85,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .composer-meta{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:9px;min-height:21px}
 .engine-chip{font-size:9px;letter-spacing:.1em;color:#a1a1a5;border:1px solid #3b3b3f;border-radius:20px;padding:5px 10px}
 .privacy-note{font-size:9px;color:#77777b;text-align:center}
-.overlay{position:fixed;inset:0;background:#0009;z-index:8;display:none}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.42);backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px);z-index:8;display:none}
 .overlay.show{display:block}
 .auth-layer,.settings-layer{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:10}
 .auth-card,.settings-card{width:min(400px,100%);background:#222225;border:1px solid #48484d;border-radius:19px;padding:22px}
@@ -146,13 +146,30 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  .privacy-note{font-size:7px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+/* Refined responsive polish */
+.sidebar{background:#1b1b1d;border-color:#303034}
+.history-title{font-size:22px;letter-spacing:-.035em}
+.history-item{font-size:13px;min-height:42px}
+.thread{width:min(820px,calc(100% - 96px))}
+.welcome{min-height:300px;padding-bottom:45px}
+.welcome p{font-size:13px;color:#a3a3a8}
+.message.assistant-message .message-body{max-width:780px}
+.message-text{font-size:14px;line-height:1.8}
+.message.user-message .message-body{background:#2b2b2f;border-color:#36363a}
+.composer{background:#202023;border-color:#45454a;min-height:68px}
+.composer textarea{font-size:14px}
+.send{background:#e7e7e9}
+.send:disabled{background:#454549}
+@media(max-width:640px){.sidebar{background:#202023;box-shadow:12px 0 35px #0005}.overlay{background:rgba(0,0,0,.38)}.thread{width:calc(100% - 36px)}.welcome{min-height:calc(100dvh - 205px);padding:16px 2px 35px}.welcome h1{font-size:23px}.welcome p{font-size:12px}.message-text,.message.user-message .message-text{font-size:13px}.composer{min-height:60px;background:#202023}}
+
 </style>
 </head>
 <body>
 <div class="app">
  <aside class="sidebar" id="sidebar" aria-label="会話履歴">
   <div class="sidebar-head">
-   <div class="brand"><div class="brand-mark">P</div><div><div class="brand-name">PECP</div><div class="brand-sub">PERPETUAL EMERGENCE CONTROL</div></div></div>
+   <div class="brand"><div class="brand-mark">P</div><div><div class="brand-name">PECP</div></div></div>
    <h1 class="history-title">History</h1>
    <button class="new-chat" id="newChatSide"><span class="plus">＋</span><span>New Chat</span></button>
   </div>
@@ -179,13 +196,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     <div class="welcome" id="welcome">
      <div class="welcome-mark">P</div>
      <h1>PECPと会話する</h1>
-     <p>永久創発統制プロトコルの内部ランタイムに接続しています。<br>入力はPECP自身の処理サイクルに渡されます。</p>
-     <div class="suggestions">
-      <button class="suggestion" data-prompt="あなたが現在保持している自己モデルについて説明してください。">現在の自己モデルについて</button>
-      <button class="suggestion" data-prompt="あなたが現在扱える推論機能と、その限界を説明してください。">推論能力と限界について</button>
-      <button class="suggestion" data-prompt="創発候補を生成し、検証可能な仮説と反証方法を示してください。">仮説を創発してみる</button>
-      <button class="suggestion" data-prompt="これまでの会話文脈を踏まえ、今の課題を整理してください。">文脈を整理する</button>
-     </div>
+     <p>メッセージを入力して会話を始めましょう。</p>
+     
     </div>
     <div class="messages" id="messages"></div>
    </div>
@@ -196,7 +208,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
      <textarea id="messageInput" rows="1" maxlength="4000" placeholder="Type here..." aria-label="PECPへのメッセージ"></textarea>
      <button class="send" id="sendButton" type="submit" aria-label="送信" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
-    <div class="composer-meta"><span class="engine-chip">PECP CORE</span><span class="privacy-note">入力内容はPECPの永続メモリに記録されます。秘密情報は入力しないでください。</span></div>
+    <div class="composer-meta"><span class="engine-chip">PECP CORE</span><span class="privacy-note">会話内容はこの端末の履歴に保存されます。機密情報は入力しないでください。</span></div>
    </div>
   </footer>
  </main>
@@ -227,10 +239,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
  function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
- function setConnection(text){$("connection").textContent=text}
+ function setConnection(text){$("connection").textContent=text;const dot=document.querySelector(".status-dot");dot.classList.toggle("online",text==="オンライン"||text==="接続中");dot.classList.toggle("busy",text==="処理中"||text==="接続確認中")}
  function closeSidebar(){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show")}
+ function persist(){try{localStorage.setItem("pecp_chat_conversations_v1",JSON.stringify({conversations:conversations.slice(0,80),activeId}))}catch(_){toast("履歴を保存できませんでした")}}
  function createConversation(){
-  const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;render();closeSidebar();input.focus();
+  const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;persist();render();closeSidebar();input.focus();
  }
  function renderHistory(){
   const list=$("history");list.innerHTML="";
@@ -260,7 +273,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   messages.innerHTML="";const c=current();
   $("welcome").style.display=(!c||!c.messages.length)?"flex":"none";
   if(c)c.messages.forEach(m=>addMessage(m.role,m.text,m.details));
-  renderHistory();content.scrollTop=content.scrollHeight;
+  renderHistory();content.scrollTop=content.scrollHeight;persist();
  }
  async function sendMessage(raw){
   const message=raw.trim();if(busy||!message)return;
@@ -275,8 +288,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
    const data=await response.json();
    if(response.status===401){$("authLayer").style.display="grid";throw new Error("アクセスキーを確認してください。")}
    if(!response.ok)throw new Error(data.error||"PECPへの送信に失敗しました。");
-   pending.remove();c.messages.push({role:"assistant",text:data.reply,details:data.details});addMessage("assistant",data.reply,data.details);setConnection("接続中");
-  }catch(e){pending.remove();const msg=e.message||"接続に失敗しました。";c.messages.push({role:"assistant",text:"エラー: "+msg});addMessage("assistant","エラー: "+msg);setConnection("未接続");}
+   pending.remove();c.messages.push({role:"assistant",text:data.reply,details:data.details});addMessage("assistant",data.reply,data.details);setConnection("オンライン");persist();
+  }catch(e){pending.remove();const msg=e.message||"接続に失敗しました。";c.messages.push({role:"assistant",text:"エラー: "+msg});addMessage("assistant","エラー: "+msg);setConnection("オフライン");persist();}
   finally{busy=false;resize();content.scrollTop=content.scrollHeight}
  }
  function resize(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,150)+"px";$("sendButton").disabled=busy||!input.value.trim()}
@@ -289,11 +302,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  document.addEventListener("click",e=>{const b=e.target.closest("[data-prompt]");if(b){input.value=b.dataset.prompt;resize();sendMessage(input.value)}});
  $("settingsButton").onclick=()=>$("settingsLayer").style.display="grid";
  $("closeSettings").onclick=()=>$("settingsLayer").style.display="none";
- $("logoutButton").onclick=()=>{sessionStorage.removeItem(tokenKey);setConnection("未接続");$("authLayer").style.display="grid";toast("このタブの接続キーを消去しました")};
+ $("logoutButton").onclick=()=>{sessionStorage.removeItem(tokenKey);setConnection("オフライン");$("authLayer").style.display="grid";toast("このタブの接続キーを消去しました")};
  $("cancelAuth").onclick=()=>$("authLayer").style.display="none";
- $("saveToken").onclick=()=>{sessionStorage.setItem(tokenKey,$("accessToken").value);$("accessToken").value="";$("authLayer").style.display="none";setConnection("接続確認中");fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(!r.ok)throw 0;setConnection("接続中")}).catch(()=>{$("authLayer").style.display="grid";toast("アクセスキーを確認してください")})};
- if(!token()){fetch("/api/health").then(r=>{if(r.status===401)$("authLayer").style.display="grid";else if(r.ok)setConnection("接続中")}).catch(()=>setConnection("未接続"))}
- else fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(r.ok)setConnection("接続中");else $("authLayer").style.display="grid"}).catch(()=>setConnection("未接続"));
+ $("saveToken").onclick=()=>{sessionStorage.setItem(tokenKey,$("accessToken").value);$("accessToken").value="";$("authLayer").style.display="none";setConnection("接続確認中");fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(!r.ok)throw 0;setConnection("オンライン")}).catch(()=>{$("authLayer").style.display="grid";toast("アクセスキーを確認してください")})};
+ if(!token()){fetch("/api/health").then(r=>{if(r.status===401)$("authLayer").style.display="grid";else if(r.ok)setConnection("オンライン")}).catch(()=>setConnection("オフライン"))}
+ else fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(r.ok)setConnection("オンライン");else $("authLayer").style.display="grid"}).catch(()=>setConnection("オフライン"));
+ try{const saved=JSON.parse(localStorage.getItem("pecp_chat_conversations_v1")||"{}");if(Array.isArray(saved.conversations)){conversations=saved.conversations.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,80);activeId=conversations.some(c=>c.id===saved.activeId)?saved.activeId:(conversations[0]?.id||null)}}catch(_){}
  render();resize();
 })();
 </script>
