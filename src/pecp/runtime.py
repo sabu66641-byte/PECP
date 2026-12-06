@@ -10,6 +10,7 @@ from .online_learning import IncrementalExperienceLearner
 from .adapters import ObservationAdapterRegistry
 from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
+from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 
 
 class PECPRuntime:
@@ -542,6 +543,70 @@ class PECPRuntime:
     def validate_batch_skills(self) -> dict:
         """Run the legacy chronological holdout learner explicitly, not per live cycle."""
         return self.skill_learner.learn()
+
+    def public_research_sources(self) -> dict:
+        """Describe configured public metadata sources without making network calls."""
+        return public_research_source_catalog()
+
+    def register_public_research_sources(
+        self, *, providers: tuple[str, ...] = ("openalex", "crossref", "arxiv", "github"),
+        per_provider: int = 5, timeout: float = 8.0,
+    ) -> dict:
+        """Register a passive federation of official public research/software APIs."""
+        adapter = FederatedPublicResearchAdapter(
+            providers=providers, per_provider=per_provider, timeout=timeout
+        )
+        return self.register_observation_adapter(adapter)
+
+    def observe_public_research(
+        self, query: str, *, providers: tuple[str, ...] = ("openalex", "crossref", "arxiv", "github"),
+        per_provider: int = 5, timeout: float = 8.0,
+    ) -> dict:
+        """Collect public metadata, preserve provider provenance, and learn from the result.
+
+        This method performs network access only when explicitly called. It stores
+        compact metadata and source references, never full text or credentials.
+        """
+        adapter = FederatedPublicResearchAdapter(
+            providers=providers, per_provider=per_provider, timeout=timeout
+        )
+        sample = adapter.observe({
+            "task_family": "research_monitoring",
+            "context_condition": {"query": query},
+            "action_to_measure": "search_public_research_metadata",
+            "purpose": "operator_requested_public_source_observation",
+        })
+        successful_providers = [
+            name for name, report in sample["outcome"]["providers"].items()
+            if report.get("status") == "ok"
+        ]
+        if not successful_providers:
+            return {
+                "status": "all_sources_unavailable",
+                "providers": sample["outcome"]["providers"],
+                "learned": False,
+                "reason": "No provider returned a verifiable response; no learning update was recorded.",
+            }
+        episode = self.record_experience(
+            task_family="research_monitoring",
+            context=sample["context"],
+            action=sample["action"],
+            outcome=sample["outcome"],
+            success=sample["success"],
+            source_refs=sample["source_refs"],
+            labels=["public_source_observation", "metadata_only"],
+        )
+        return {
+            "status": "observed",
+            "provider_count": len(successful_providers),
+            "result_count": sample["outcome"]["result_count"],
+            "providers": sample["outcome"]["providers"],
+            "records": sample["outcome"]["records"],
+            "episode_id": episode["episode_id"],
+            "online_update": episode["online_update"],
+            "learned": True,
+            "data_scope": "public_metadata_only_no_full_text",
+        }
 
     def register_observation_adapter(self, adapter: Any) -> dict:
         """Explicitly allowlist an operator-provided passive observation adapter."""

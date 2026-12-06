@@ -24,6 +24,57 @@ Use a process supervisor (for example, systemd) with a restart policy so an oper
 
 The scheduled workflow runs a bounded single cycle and commits journal changes. It can be delayed, skipped, or limited by hosted-runner quotas. It is a periodic fallback and **not** a 24/7 worker.
 
+## Federated public observation sources
+
+PECP includes an opt-in, read-only metadata federation for four official public APIs:
+
+- **OpenAlex** — scholarly works and linked research metadata (CC0 data).
+- **Crossref** — publication and DOI metadata.
+- **arXiv** — preprint metadata; this adapter stores titles, authors, dates, and canonical links only.
+- **GitHub REST Search** — public repository metadata, not private repository content or code execution.
+
+No network request occurs on import or when a runtime is constructed. An operator explicitly
+registers the federation or invokes a one-shot query:
+
+```python
+from pecp import PECPRuntime
+
+runtime = PECPRuntime("data/pecp_memory.jsonl")
+print(runtime.public_research_sources())  # catalog only; no network request
+
+# Register for uncertainty-agenda-driven passive observation.
+runtime.register_public_research_sources(
+    providers=("openalex", "crossref", "arxiv", "github"),
+    per_provider=5,
+)
+report = runtime.run_once(max_observations=2)
+
+# Or explicitly collect one query now.
+result = runtime.observe_public_research("continual learning", per_provider=5)
+print(result["provider_count"], result["result_count"])
+```
+
+The adapter makes serial, bounded requests, caps response bytes and result counts, applies
+provider-specific pacing (including a 3.1-second arXiv interval and a conservative
+GitHub Search interval), honors Retry-After / rate-limit reset headers, and applies
+exponential cooldown after failures. A provider failure does not invalidate successful
+results from other providers. If every provider is unavailable, PECP records no learning
+episode. A successful empty search is recorded as an observed zero-result outcome.
+
+Only compact public metadata is retained; no full text, credentials, account login,
+private data, or generated code is fetched or executed. External titles and descriptions
+remain untrusted input. A successful API response proves only that the source returned
+metadata, not that its claims are true. Cross-source agreement is not a substitute for
+independent review, provenance checks, or formal verification. Providers are independent
+sources of observations, not ground-truth oracles.
+
+The source federation does not scrape private or access-controlled search products.
+Google, Microsoft, OpenAI, and other vendors' proprietary services may require separate
+official APIs, credentials, and terms; they are not silently bypassed. Add such a source
+only through a separately reviewed adapter with documented licensing, quotas, and
+authentication. NVIDIA's published RSS service, for example, is restricted to
+non-commercial information use and is therefore not included in PECP's default source set.
+
 ## Fresh external information
 
 PECP can incrementally update what it has observed; it cannot know events that no observation source has delivered. An authorized adapter should call `PECPRuntime.record_experience(...)` with a task family, context, action, outcome, and traceable source references. The raw episode remains untrusted. A fact candidate still needs two traceable sources and independent reviewer attestation. Freshness TTLs are opt-in per fact, not guessed automatically. The current `PECP_TRUSTED_REVIEWERS` environment allowlist is a local authorization gate, not cryptographic identity verification.
