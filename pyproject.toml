@@ -13,7 +13,6 @@ authors = [{ name = "PECP contributors" }]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
-neural = ["torch>=2.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
