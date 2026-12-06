@@ -38,6 +38,19 @@ PECP updates **knowledge and experience state** independently of model-weight tr
 | Strategy / algorithm | Bounded, versioned candidate policies and measured parameters | Must beat a frozen baseline without governance violations |
 | Self-model / metacognition | Capability estimates, prediction outcomes, failure history, resource limits | Must be calibrated against actual held-out performance |
 
+### Procedural skill acquisition
+
+The experience-to-skill learner operates on measured episodes grouped by task family:
+
+- Flatten bounded, stable categorical context features; exclude identifiers and volatile fields.
+- Mine feature-value/action associations from the chronological training partition. Rules require repeated successful support and a minimum precision against all matching observations, including failures.
+- Keep the final 30% of episodes as a future holdout. The expected action and its traceable source reference are read only from the held-out environment outcome; the reference must be present in the episode provenance and is never used to construct rules or select the baseline.
+- Compare the learned policy, including an explicit baseline fallback, with a frozen majority-successful-action baseline.
+- Persist a policy only when it meets minimum sample, accuracy, and absolute-improvement thresholds. The journal stores its rule set and training/holdout episode IDs.
+- Expose the policy through `recommend_action`. It returns an advisory recommendation and never executes generated code or grants itself environment authority.
+
+If held-out expected actions or their traceable provenance references are unavailable, PECP reports the family as unverifiable and does not claim improvement. Previously learned policies are also re-evaluated against newer holdout episodes and suspended when their measured performance regresses below the acceptance boundary. This demonstrates generalization to unseen instances in an evaluated task family, not transfer to arbitrary unseen task families. A new task family must first supply enough measured episodes to establish its own benchmark.
+
 ### Freshness and version replacement
 
 Some knowledge is stable; some becomes obsolete. A trusted fact may receive an authorized freshness TTL. When it expires:
@@ -93,7 +106,8 @@ High-impact changes require an external, explicitly authorized release boundary.
 The current reference implementation does not yet:
 - understand arbitrary natural language at a general level;
 - autonomously discover reliable information without observation sources;
-- learn new executable skills from raw experience;
+- transfer skills reliably to entirely new task families;
+- learn arbitrary executable skills from raw experience;
 - construct validated causal/world models;
 - autonomously modify and deploy its source code;
 - provide distributed, multi-node consensus or production-grade storage compaction;

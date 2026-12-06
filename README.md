@@ -30,7 +30,8 @@ This does **not** claim that PECP has eliminated the need to train neural models
 6. **Govern:** evaluate provenance, conflicts, risk, scope, and acceptance criteria.
 7. **Integrate:** retrieve only trusted knowledge; keep raw episodes, hypotheses, and proposals separate from trusted facts.
 8. **Refresh:** expire time-sensitive facts after an independently authorized freshness window, then require fresh evidence and independent attestation for replacement.
-9. **Repeat:** resume from persistent memory after process restarts. An idle cycle is read-only and does not fill the journal with heartbeat noise.
+9. **Acquire skills:** mine recurring context/action patterns from successful and failed episodes, build bounded action-selection policies, and evaluate them on later held-out cases.
+10. **Repeat:** resume from persistent memory after process restarts. An idle cycle is read-only and does not fill the journal with heartbeat noise.
 
 The key difference is **incremental, versioned state evolution**, not periodic replacement of the entire intelligence model.
 
@@ -44,6 +45,9 @@ The key difference is **incremental, versioned state evolution**, not periodic r
 - Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation. The current reviewer allowlist is configuration-based, not cryptographic proof of a person's identity.
 - Continuous process mode with graceful SIGINT/SIGTERM handling and exponential backoff for transient I/O failures.
 - Read-only idle polling to avoid unbounded journal growth when there is no new work.
+- Experience-to-skill learning: mine categorical context/action regularities, quantify support and precision, and persist only policies that beat a frozen majority-action baseline on chronological held-out cases.
+- A runtime recommendation API (`recommend_action`) that reuses validated policies for unseen instances in a previously evaluated task family.
+- Explicit abstention when sample counts are too small, ground truth is unavailable, or the learned policy fails to beat baseline.
 
 External language models may be optional tools in future integrations. They are not PECP's identity, authority, or runtime prerequisite. Model weights are not part of the ordinary knowledge-refresh cycle.
 
@@ -68,13 +72,13 @@ Run as a persistent process:
 python pecp_engine.py --continuous --interval 60
 ```
 
-The process resumes from the same journal after a restart. Actual 24/7 availability still depends on a host, durable storage, network access for any external observations, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
+The process resumes from the same journal after a restart. In Python, use `runtime.recommend_action("task_family", context)` to request a validated skill recommendation; the result is advisory and does not execute actions. Actual 24/7 availability still depends on a host, durable storage, network access for any external observations, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
 
 See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous-operation.md), and [Chaos–Cosmos research](docs/chaos-cosmos.md).
 
 ## Capability boundary
 
-PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
+PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. The new skill learner acquires narrow, inspectable categorical policies from measured episodes; it is not general-purpose reinforcement learning and cannot infer counterfactual outcomes without environment-supplied ground truth. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
 
 ## License
 
