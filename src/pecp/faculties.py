@@ -1,0 +1,739 @@
+"""Integrated six-faculty cognitive core for PECP.
+
+This module provides bounded, inspectable capabilities rather than claiming
+human-equivalent cognition. It uses deterministic symbolic operations, explicit
+uncertainty, provenance-aware memory retrieval, and governed hypothesis
+generation. Affective values are appraisals, not evidence of felt emotion;
+self-model continuity is not evidence of phenomenal consciousness.
+"""
+from __future__ import annotations
+
+import ast
+from collections import Counter
+from dataclasses import dataclass
+import hashlib
+import itertools
+import json
+import math
+import re
+from typing import Any
+
+
+MAX_EXPRESSION_LENGTH = 512
+MAX_AST_NODES = 160
+MAX_LOGIC_VARIABLES = 10
+MAX_PLAN_STEPS = 128
+MAX_TEXT_LENGTH = 20_000
+
+
+def _safe_text(value: Any, limit: int = MAX_TEXT_LENGTH) -> str:
+    return str(value if value is not None else "").strip()[:limit]
+
+
+def _tokens(text: str) -> list[str]:
+    """Extract transparent lexical features; Japanese uses character bigrams."""
+    normalized = _safe_text(text).casefold()
+    latin = re.findall(r"[a-z0-9_]{2,}", normalized)
+    japanese = re.findall(r"[\u3040-\u30ff\u3400-\u9fff]+", normalized)
+    bigrams: list[str] = []
+    for run in japanese:
+        if len(run) == 1:
+            bigrams.append(run)
+        else:
+            bigrams.extend(run[index:index + 2] for index in range(len(run) - 1))
+    return latin + bigrams
+
+
+def _fingerprint(value: Any) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class ReasoningResult:
+    status: str
+    method: str
+    result: Any = None
+    explanation: str = ""
+    details: dict | None = None
+
+
+class ThoughtReasoning:
+    """Symbolic calculation, propositional logic, inference and dependency planning."""
+
+    _ARITHMETIC_OPERATORS = {
+        ast.Add: lambda a, b: a + b,
+        ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b,
+        ast.Div: lambda a, b: a / b,
+        ast.FloorDiv: lambda a, b: a // b,
+        ast.Mod: lambda a, b: a % b,
+        ast.Pow: lambda a, b: a ** b,
+    }
+
+    @staticmethod
+    def _check_tree(root: ast.AST) -> None:
+        nodes = list(ast.walk(root))
+        if len(nodes) > MAX_AST_NODES:
+            raise ValueError("expression_complexity_limit")
+        if any(isinstance(node, (ast.Call, ast.Attribute, ast.Subscript, ast.Lambda,
+                                 ast.List, ast.Tuple, ast.Dict, ast.Set, ast.ListComp,
+                                 ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.NamedExpr))
+               for node in nodes):
+            raise ValueError("unsupported_expression_construct")
+
+    @classmethod
+    def _arithmetic_node(cls, node: ast.AST, variables: dict[str, int | float], depth: int = 0) -> int | float:
+        if depth > 32:
+            raise ValueError("expression_depth_limit")
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            value = node.value
+        elif isinstance(node, ast.Name):
+            if node.id not in variables:
+                raise ValueError("unknown_variable:" + node.id)
+            value = variables[node.id]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError("non_numeric_variable:" + node.id)
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            operand = cls._arithmetic_node(node.operand, variables, depth + 1)
+            value = operand if isinstance(node.op, ast.UAdd) else -operand
+        elif isinstance(node, ast.BinOp) and type(node.op) in cls._ARITHMETIC_OPERATORS:
+            left = cls._arithmetic_node(node.left, variables, depth + 1)
+            right = cls._arithmetic_node(node.right, variables, depth + 1)
+            if isinstance(node.op, ast.Pow) and abs(right) > 12:
+                raise ValueError("exponent_limit")
+            value = cls._ARITHMETIC_OPERATORS[type(node.op)](left, right)
+        else:
+            raise ValueError("unsupported_arithmetic_expression")
+        if isinstance(value, (int, float)) and (not math.isfinite(float(value)) or abs(value) > 1e100):
+            raise ValueError("numeric_range_limit")
+        return value
+
+    def calculate(self, expression: str, variables: dict[str, int | float] | None = None) -> dict:
+        source = _safe_text(expression, MAX_EXPRESSION_LENGTH)
+        if not source:
+            return {"status": "invalid", "reason": "empty_expression"}
+        try:
+            tree = ast.parse(source, mode="eval")
+            self._check_tree(tree)
+            value = self._arithmetic_node(tree.body, variables or {})
+            return {
+                "status": "computed",
+                "expression": source,
+                "value": value,
+                "exact_integer": isinstance(value, int),
+                "method": "bounded_ast_arithmetic",
+            }
+        except (SyntaxError, TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+            return {"status": "unsupported_or_invalid", "expression": source, "reason": str(exc)}
+
+    @staticmethod
+    def _normalise_logic(expression: str) -> str:
+        source = _safe_text(expression, MAX_EXPRESSION_LENGTH)
+        replacements = {
+            "¬": " not ",
+            "~": " not ",
+            "∧": " and ",
+            "&&": " and ",
+            "∨": " or ",
+            "||": " or ",
+            "→": " <= ",
+            "⇒": " <= ",
+            "↔": " == ",
+            "⇔": " == ",
+        }
+        for old, new in replacements.items():
+            source = source.replace(old, new)
+        return source
+
+    @classmethod
+    def _logic_node(cls, node: ast.AST, values: dict[str, bool], depth: int = 0) -> bool:
+        if depth > 32:
+            raise ValueError("logic_depth_limit")
+        if isinstance(node, ast.Constant) and isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id not in values:
+                raise ValueError("unknown_variable:" + node.id)
+            return values[node.id]
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return not cls._logic_node(node.operand, values, depth + 1)
+        if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
+            items = [cls._logic_node(item, values, depth + 1) for item in node.values]
+            return all(items) if isinstance(node.op, ast.And) else any(items)
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+            left = cls._logic_node(node.left, values, depth + 1)
+            right = cls._logic_node(node.comparators[0], values, depth + 1)
+            if isinstance(node.ops[0], ast.Eq):
+                return left == right
+            if isinstance(node.ops[0], ast.NotEq):
+                return left != right
+            if isinstance(node.ops[0], ast.LtE):
+                return (not left) or right
+        raise ValueError("unsupported_propositional_construct")
+
+    def truth_table(self, expression: str) -> dict:
+        source = self._normalise_logic(expression)
+        if not source:
+            return {"status": "invalid", "reason": "empty_expression"}
+        try:
+            tree = ast.parse(source, mode="eval")
+            self._check_tree(tree)
+            allowed = (ast.Expression, ast.BoolOp, ast.UnaryOp, ast.Not, ast.And, ast.Or,
+                       ast.Name, ast.Load, ast.Constant, ast.Compare, ast.Eq, ast.NotEq,
+                       ast.LtE)
+            if any(not isinstance(node, allowed) for node in ast.walk(tree)):
+                raise ValueError("unsupported_logic_construct")
+            names = sorted({node.id for node in ast.walk(tree) if isinstance(node, ast.Name)})
+            if len(names) > MAX_LOGIC_VARIABLES:
+                raise ValueError("logic_variable_limit")
+            rows = []
+            for bits in itertools.product((False, True), repeat=len(names)):
+                assignment = dict(zip(names, bits))
+                rows.append({"assignment": assignment, "value": self._logic_node(tree.body, assignment)})
+            outcomes = [row["value"] for row in rows]
+            status = "tautology" if all(outcomes) else "contradiction" if not any(outcomes) else "contingent"
+            counterexample = next((row["assignment"] for row in rows if not row["value"]), None)
+            return {
+                "status": "evaluated",
+                "expression": _safe_text(expression, MAX_EXPRESSION_LENGTH),
+                "classification": status,
+                "variables": names,
+                "rows": rows,
+                "counterexample": counterexample,
+                "method": "exhaustive_truth_table",
+            }
+        except (SyntaxError, TypeError, ValueError) as exc:
+            return {"status": "unsupported_or_invalid", "reason": str(exc)}
+
+    def infer(self, facts: list[str], rules: list[dict], *, max_steps: int = 100) -> dict:
+        if not 1 <= max_steps <= 1_000:
+            raise ValueError("max_steps must be between 1 and 1000")
+        known = {str(item).strip() for item in facts if str(item).strip()}
+        initial = set(known)
+        normalized_rules = []
+        for rule in rules[:500]:
+            if not isinstance(rule, dict):
+                continue
+            premises = rule.get("if")
+            conclusion = rule.get("then")
+            if isinstance(premises, list) and premises and isinstance(conclusion, str) and conclusion.strip():
+                normalized_rules.append((tuple(str(value).strip() for value in premises), conclusion.strip()))
+        derived = []
+        for _ in range(max_steps):
+            changed = False
+            for premises, conclusion in normalized_rules:
+                if conclusion not in known and all(item in known for item in premises):
+                    known.add(conclusion)
+                    derived.append({"from": list(premises), "to": conclusion})
+                    changed = True
+                    if len(derived) >= max_steps:
+                        break
+            if not changed or len(derived) >= max_steps:
+                break
+        contradictions = []
+        for item in sorted(known):
+            if item.startswith("not ") and item[4:] in known:
+                contradictions.append([item[4:], item])
+            elif "not " + item in known:
+                contradictions.append([item, "not " + item])
+        return {
+            "status": "contradiction_detected" if contradictions else "inferred",
+            "initial_facts": sorted(initial),
+            "derived_facts": derived,
+            "all_facts": sorted(known),
+            "contradictions": contradictions,
+            "bounded_steps": len(derived),
+        }
+
+    def plan(self, steps: list[dict]) -> dict:
+        if not isinstance(steps, list) or len(steps) > MAX_PLAN_STEPS:
+            return {"status": "invalid", "reason": "plan_step_limit_or_type"}
+        by_id: dict[str, dict] = {}
+        order: dict[str, int] = {}
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict):
+                return {"status": "invalid", "reason": "step_must_be_object"}
+            step_id = _safe_text(step.get("id"), 100)
+            if not step_id or step_id in by_id:
+                return {"status": "invalid", "reason": "missing_or_duplicate_step_id"}
+            dependencies = step.get("depends_on", [])
+            if not isinstance(dependencies, list):
+                return {"status": "invalid", "reason": "depends_on_must_be_list"}
+            by_id[step_id] = {**step, "depends_on": [str(item) for item in dependencies]}
+            order[step_id] = index
+        indegree = {step_id: 0 for step_id in by_id}
+        children = {step_id: [] for step_id in by_id}
+        for step_id, step in by_id.items():
+            for dependency in step["depends_on"]:
+                if dependency not in by_id:
+                    return {"status": "invalid", "reason": "unknown_dependency:" + dependency}
+                indegree[step_id] += 1
+                children[dependency].append(step_id)
+        ready = sorted((step_id for step_id, degree in indegree.items() if degree == 0), key=order.get)
+        result = []
+        while ready:
+            current = ready.pop(0)
+            result.append(by_id[current])
+            for child in sorted(children[current], key=order.get):
+                indegree[child] -= 1
+                if indegree[child] == 0:
+                    ready.append(child)
+                    ready.sort(key=order.get)
+        if len(result) != len(by_id):
+            return {"status": "blocked", "reason": "dependency_cycle_detected"}
+        return {"status": "planned", "ordered_steps": result, "step_count": len(result)}
+
+
+class UnderstandingReading:
+    """Transparent text segmentation, context cues, abstraction and perspective hypotheses."""
+
+    POSITIVE = ("嬉しい", "安心", "楽しい", "よかった", "好き", "希望", "happy", "glad", "relief", "hope")
+    NEGATIVE = ("悲しい", "不安", "怖い", "苦しい", "怒り", "つらい", "sad", "anxious", "afraid", "angry")
+    HIGH_AROUSAL = ("緊張", "興奮", "焦", "恐", "怒", "urgent", "excited", "afraid", "angry")
+
+    @staticmethod
+    def _sentences(text: str) -> list[str]:
+        return [part.strip() for part in re.split(r"(?<=[.!?。！？])\s*|[\r\n]+", text) if part.strip()]
+
+    def appraise_affect(self, text: str) -> dict:
+        source = _safe_text(text).casefold()
+        positive_hits = [word for word in self.POSITIVE if word.casefold() in source]
+        negative_hits = [word for word in self.NEGATIVE if word.casefold() in source]
+        arousal_hits = [word for word in self.HIGH_AROUSAL if word.casefold() in source]
+        raw = len(positive_hits) - len(negative_hits)
+        polarity = 0.5 if raw == 0 else min(1.0, max(0.0, 0.5 + 0.15 * raw))
+        arousal = min(1.0, 0.25 + 0.2 * len(arousal_hits))
+        hits = positive_hits + negative_hits
+        return {
+            "status": "weak_lexical_appraisal" if hits else "insufficient_signal",
+            "estimated_valence": round(polarity, 3),
+            "estimated_arousal": round(arousal, 3),
+            "positive_cues": positive_hits,
+            "negative_cues": negative_hits,
+            "arousal_cues": arousal_hits,
+            "confidence": round(min(0.55, 0.15 + 0.1 * len(hits)), 3) if hits else 0.0,
+            "interpretation": "textual_signal_only_not_a_felt_emotion",
+        }
+
+    def understand(self, text: str, prior_context: str | None = None) -> dict:
+        source = _safe_text(text)
+        if not source:
+            return {"status": "empty", "sentences": [], "summary": "", "key_terms": []}
+        sentences = self._sentences(source)
+        tokens = _tokens(source)
+        counts = Counter(tokens)
+        sentence_scores = []
+        for index, sentence in enumerate(sentences):
+            score = sum(min(counts[token], 4) for token in set(_tokens(sentence)))
+            sentence_scores.append((score, index, sentence))
+        selected = sorted(sentence_scores, key=lambda row: (-row[0], row[1]))[:3]
+        selected_indices = sorted(row[1] for row in selected)
+        summary = " ".join(sentences[index] for index in selected_indices)
+        key_terms = [
+            {"term": term, "frequency": count}
+            for term, count in counts.most_common(20)
+            if count >= 2
+        ]
+        context_link = bool(prior_context and any(
+            token in set(_tokens(prior_context)) for token in set(tokens)
+        ))
+        question_markers = ("?", "？", "ですか", "でしょうか", "なぜ", "どうして")
+        request_markers = ("してください", "してほしい", "お願いします", "please", "could you", "implement")
+        intent = (
+            "question" if any(marker in source.casefold() for marker in question_markers)
+            else "request" if any(marker in source.casefold() for marker in request_markers)
+            else "statement_or_unknown"
+        )
+        unresolved_references = [
+            marker for marker in ("それ", "これ", "あれ", "彼", "彼女", "it", "they", "this", "that")
+            if marker in source.casefold()
+        ]
+        abstraction = self.abstract(source)
+        return {
+            "status": "analysed",
+            "character_count": len(source),
+            "sentence_count": len(sentences),
+            "sentences": sentences,
+            "extractive_summary": summary,
+            "intent_hypothesis": intent,
+            "key_terms": key_terms,
+            "abstraction": abstraction,
+            "prior_context_overlap_detected": context_link,
+            "unresolved_reference_cues": unresolved_references,
+            "affect_appraisal": self.appraise_affect(source),
+            "method": "bounded_extractive_and_lexical_analysis",
+            "limitations": [
+                "Lexical overlap is not full semantic understanding.",
+                "Pronoun cues are detected but not reliably resolved.",
+                "Affective labels are tentative text appraisals, not direct access to a person's feelings.",
+            ],
+        }
+
+    @staticmethod
+    def abstract(text: str) -> dict:
+        tokens = _tokens(text)
+        counts = Counter(tokens)
+        repeated = [{"feature": term, "frequency": count} for term, count in counts.most_common(15) if count >= 2]
+        sentences = UnderstandingReading._sentences(_safe_text(text))
+        clusters = []
+        for index, left in enumerate(sentences):
+            left_terms = set(_tokens(left))
+            for right in sentences[index + 1:]:
+                overlap = sorted(left_terms.intersection(_tokens(right)))
+                if overlap:
+                    clusters.append({"shared_terms": overlap[:8], "sentence_pair": [left, right]})
+                    if len(clusters) >= 10:
+                        break
+            if len(clusters) >= 10:
+                break
+        return {
+            "repeated_features": repeated,
+            "cross_sentence_links": clusters,
+            "abstraction_basis": "repeated lexical features and shared terms",
+        }
+
+
+class KnowledgeMemory:
+    """Recall trusted semantic facts, episodes and validated procedural policies."""
+
+    def __init__(self, kernel: Any, skill_learner: Any) -> None:
+        self.kernel = kernel
+        self.skill_learner = skill_learner
+
+    @staticmethod
+    def _score(query_tokens: set[str], candidate: str) -> float:
+        candidate_tokens = set(_tokens(candidate))
+        if not query_tokens or not candidate_tokens:
+            return 0.0
+        return len(query_tokens.intersection(candidate_tokens)) / math.sqrt(len(query_tokens) * len(candidate_tokens))
+
+    def retrieve(self, query: str, *, limit: int = 8) -> dict:
+        if not 1 <= limit <= 50:
+            raise ValueError("limit must be between 1 and 50")
+        terms = set(_tokens(query))
+        candidates = []
+        for item in self.kernel.retrieve(_safe_text(query, 1_000), limit=100):
+            content = str(item.get("content", ""))
+            labels = item.get("labels", [])
+            score = self._score(terms, content + " " + " ".join(labels))
+            if score > 0:
+                candidates.append({
+                    "memory_type": "trusted_semantic",
+                    "content": content,
+                    "source_refs": item.get("source_refs", item.get("evidence_refs", [])),
+                    "confidence": item.get("confidence"),
+                    "similarity": round(score, 4),
+                })
+        for episode in self.kernel.episodes(limit=500):
+            rendered = json.dumps(episode.get("context", {}), ensure_ascii=False, sort_keys=True)
+            rendered += " " + str(episode.get("task_family", "")) + " " + str(episode.get("action", ""))
+            score = self._score(terms, rendered)
+            if score > 0:
+                candidates.append({
+                    "memory_type": "episodic",
+                    "task_family": episode.get("task_family"),
+                    "context": episode.get("context"),
+                    "action": episode.get("action"),
+                    "outcome": episode.get("outcome"),
+                    "success": episode.get("success"),
+                    "source_refs": episode.get("source_refs", []),
+                    "similarity": round(score, 4),
+                })
+        for family, policy in self.skill_learner.latest_skills().items():
+            rendered = family + " " + json.dumps(policy.get("rules", []), ensure_ascii=False)
+            score = self._score(terms, rendered)
+            if score > 0:
+                candidates.append({
+                    "memory_type": "validated_procedural",
+                    "task_family": family,
+                    "skill_id": policy.get("skill_id"),
+                    "evaluation": policy.get("evaluation"),
+                    "similarity": round(score, 4),
+                })
+        candidates.sort(key=lambda item: (-item["similarity"], item["memory_type"]))
+        return {
+            "query": _safe_text(query, 1_000),
+            "results": candidates[:limit],
+            "result_count": min(len(candidates), limit),
+            "memory_sources": ["trusted_semantic", "episodic", "validated_procedural"],
+            "untrusted_observations_promoted": False,
+        }
+
+
+class CreativeExpression:
+    """Generate testable reframings and novel combinations, never factual claims."""
+
+    TEMPLATES = (
+        ("decomposition", "Decompose {a} into observable states, transitions and outcomes, then test each link."),
+        ("analogy", "Explore whether {a} can be modelled using the structure of {b}; state where the analogy breaks."),
+        ("inversion", "Reverse the assumed direction between {a} and {b}; derive a prediction that could disconfirm it."),
+        ("combination", "Treat {a} and {b} as interacting constraints and test whether their combination explains {c}."),
+    )
+
+    def generate(self, prompt: str, understanding: dict, memories: dict, *, limit: int = 4) -> dict:
+        if not 1 <= limit <= 10:
+            raise ValueError("limit must be between 1 and 10")
+        terms = [item["term"] for item in understanding.get("key_terms", [])]
+        if not terms:
+            terms = list(dict.fromkeys(_tokens(prompt)))
+        for item in memories.get("results", []):
+            if item.get("task_family") and item["task_family"] not in terms:
+                terms.append(item["task_family"])
+        unique = list(dict.fromkeys(terms))[:8]
+        candidates = []
+        if unique:
+            for index, template in enumerate(self.TEMPLATES):
+                a = unique[index % len(unique)]
+                b = unique[(index + 1) % len(unique)] if len(unique) > 1 else "an independent model"
+                c = unique[(index + 2) % len(unique)] if len(unique) > 2 else "the observed outcome"
+                label, pattern = template
+                text = pattern.format(a=a, b=b, c=c)
+                idea_id = _fingerprint({"prompt": prompt, "label": label, "text": text})[:20]
+                candidates.append({
+                    "idea_id": idea_id,
+                    "type": label,
+                    "proposal": text,
+                    "test": "Define a measurable prediction, search for a counterexample, and compare against a baseline.",
+                    "epistemic_status": "unverified_hypothesis",
+                })
+        return {
+            "status": "generated" if candidates else "insufficient_input",
+            "ideas": candidates[:limit],
+            "novelty_basis": "distinct structured combinations within this call; global novelty is not proven",
+            "factual_claims_added": 0,
+        }
+
+
+class GovernanceMetacognition:
+    """Estimate evidence coverage, uncertainty and mission-constrained decisions."""
+
+    @staticmethod
+    def estimate_confidence(
+        *,
+        evidence_refs: list[str] | None = None,
+        independent_checks: int = 0,
+        heldout_accuracy: float | None = None,
+        sample_count: int = 0,
+    ) -> dict:
+        refs = list(dict.fromkeys(str(item).strip() for item in (evidence_refs or []) if str(item).strip()))
+        traceable = [item for item in refs if item.startswith(("https://", "http://", "observation://"))]
+        if independent_checks < 0 or sample_count < 0:
+            raise ValueError("counts must be non-negative")
+        if heldout_accuracy is not None and not 0.0 <= heldout_accuracy <= 1.0:
+            raise ValueError("heldout_accuracy must be between 0 and 1")
+        provenance_score = min(1.0, len(traceable) / 2)
+        validation_score = min(1.0, independent_checks / 2)
+        support_score = 1.0 - math.exp(-sample_count / 5) if sample_count else 0.0
+        benchmark_score = heldout_accuracy if heldout_accuracy is not None else 0.0
+        score = (
+            0.20 * provenance_score +
+            0.25 * validation_score +
+            0.20 * support_score +
+            0.35 * benchmark_score
+        )
+        calibrated = heldout_accuracy is not None and sample_count >= 10
+        return {
+            "evidence_coverage_score": round(score, 4),
+            "uncertainty_score": round(1.0 - score, 4),
+            "calibration_status": "benchmark_supported_but_domain_limited" if calibrated else "uncalibrated_heuristic",
+            "traceable_reference_count": len(traceable),
+            "independent_check_count": independent_checks,
+            "sample_count": sample_count,
+            "warning": "This is an evidence-coverage heuristic, not a probability that a statement is true.",
+        }
+
+    @staticmethod
+    def decide(options: list[dict], *, minimum_score: float = 0.5) -> dict:
+        if not 0.0 <= minimum_score <= 1.0:
+            raise ValueError("minimum_score must be between 0 and 1")
+        evaluated = []
+        for option in options[:100]:
+            if not isinstance(option, dict):
+                continue
+            violations = list(option.get("governance_violations", []))
+            if violations:
+                evaluated.append({"option": option, "status": "rejected", "reasons": violations})
+                continue
+            utility = float(option.get("utility", 0.0))
+            risk = float(option.get("risk", 0.0))
+            evidence = float(option.get("evidence", 0.0))
+            reversible = bool(option.get("reversible", False))
+            if not all(math.isfinite(value) and 0 <= value <= 1 for value in (utility, risk, evidence)):
+                evaluated.append({"option": option, "status": "rejected", "reasons": ["invalid_score_range"]})
+                continue
+            score = 0.45 * utility + 0.30 * evidence + 0.15 * float(reversible) - 0.35 * risk
+            evaluated.append({
+                "option": option,
+                "status": "eligible" if score >= minimum_score else "deferred",
+                "score": round(score, 4),
+                "reasons": [],
+            })
+        eligible = [item for item in evaluated if item["status"] == "eligible"]
+        eligible.sort(key=lambda item: (-item["score"], str(item["option"].get("id", ""))))
+        return {
+            "status": "selected" if eligible else "deferred",
+            "selected": eligible[0] if eligible else None,
+            "evaluations": evaluated,
+            "hard_constraint_precedence": True,
+        }
+
+
+class SelfPerspective:
+    """Persistent operational self-model and explicit affect/perspective estimates."""
+
+    IDENTITY = "PECP"
+    MISSION = "Continuously generate, evaluate, govern and integrate justified knowledge and capabilities."
+    PRINCIPLES = (
+        "P.A.E.M. and P.U.C.M. are integrated foundations of PECP, not nested agents.",
+        "Emergence and governance operate as one inseparable cognitive cycle.",
+        "Evidence and measured outcomes outrank self-reported confidence.",
+        "Uncertainty and inability must be stated rather than concealed.",
+    )
+
+    def __init__(self, kernel: Any, skill_learner: Any) -> None:
+        self.kernel = kernel
+        self.skill_learner = skill_learner
+        self.understanding = UnderstandingReading()
+
+    def appraise_other_perspective(self, text: str) -> dict:
+        appraisal = self.understanding.appraise_affect(text)
+        appraisal["perspective_boundary"] = (
+            "A tentative interpretation of textual cues; it cannot establish another person's actual internal state."
+        )
+        return appraisal
+
+    def snapshot(self) -> dict:
+        metrics = self.kernel.learning_metrics()
+        skills = self.skill_learner.latest_skills()
+        return {
+            "identity": self.IDENTITY,
+            "mission": self.MISSION,
+            "principles": list(self.PRINCIPLES),
+            "continuity": {
+                "journal_integrity": self.kernel.verify_journal().get("valid", False),
+                "journal_event_count": len(self.kernel.read_events()),
+                "validated_skill_count": len(skills),
+            },
+            "capability_state": {
+                "recorded_episodes": metrics["episodes_observed"],
+                "measured_success_rate": metrics["success_rate"],
+                "measured_prediction_accuracy": metrics["prediction_accuracy"],
+                "domain_specificity": "Current skill policies are restricted to evaluated task families.",
+            },
+            "subjective_stance": {
+                "basis": "mission-relative priorities and explicit governance constraints",
+                "phenomenal_subjectivity": "not_established",
+            },
+            "affect_state": {
+                "representation": "appraisal variables only",
+                "felt_emotion_claimed": False,
+            },
+            "limitations": [
+                "A persistent self-model is not proof of a conscious self.",
+                "Affective appraisal is not evidence of felt emotion or empathy.",
+                "Capability estimates remain limited by the available benchmarks and observations.",
+            ],
+        }
+
+
+class CognitiveArchitecture:
+    """PECP's unified six-faculty architecture; no external model is required."""
+
+    FACULTIES = {
+        "thought_reasoning": [
+            "bounded arithmetic", "propositional truth tables", "forward inference",
+            "dependency planning", "problem decomposition",
+        ],
+        "understanding_reading": [
+            "text segmentation", "extractive summarization", "contextual lexical overlap",
+            "abstraction cues", "tentative perspective appraisal",
+        ],
+        "knowledge_memory": [
+            "trusted semantic recall", "episodic recall", "validated procedural recall",
+            "provenance-aware retrieval",
+        ],
+        "emergence_expression": [
+            "testable reframings", "analogy proposals", "hypothesis combinations",
+            "structured expression",
+        ],
+        "governance_judgement": [
+            "uncertainty estimation", "evidence coverage", "hard-constraint decisions",
+            "held-out performance awareness",
+        ],
+        "self_subjectivity": [
+            "persistent operational identity", "capability self-model",
+            "mission-relative stance", "bounded affect appraisal",
+        ],
+    }
+
+    def __init__(self, kernel: Any, skill_learner: Any) -> None:
+        self.kernel = kernel
+        self.skill_learner = skill_learner
+        self.reasoner = ThoughtReasoning()
+        self.reader = UnderstandingReading()
+        self.memory = KnowledgeMemory(kernel, skill_learner)
+        self.creativity = CreativeExpression()
+        self.governance = GovernanceMetacognition()
+        self.self_model = SelfPerspective(kernel, skill_learner)
+
+    def overview(self) -> dict:
+        return {
+            "architecture": "PECP_UNIFIED_SIX_FACULTIES",
+            "faculties": {
+                name: {"capabilities": list(capabilities), "status": "implemented_bounded"}
+                for name, capabilities in self.FACULTIES.items()
+            },
+            "integration": "all six faculties share the same PECP runtime and persistent memory",
+            "not_claimed": [
+                "general intelligence", "mathematical proof discovery beyond implemented formal procedures",
+                "human-equivalent semantic understanding", "felt emotion", "phenomenal consciousness",
+            ],
+        }
+
+    def process(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8) -> dict:
+        text = _safe_text(prompt)
+        understanding = self.reader.understand(text, (context or {}).get("prior_text"))
+        recalled = self.memory.retrieve(text, limit=memory_limit)
+        lower = text.casefold()
+        reasoning: dict[str, Any] = {"status": "not_applicable", "method": "no_explicit_formal_task"}
+        if lower.startswith(("計算:", "計算：", "calculate:", "math:")):
+            expression = re.sub(r"^(計算[:：]|calculate:|math:)\s*", "", text, flags=re.IGNORECASE)
+            reasoning = self.reasoner.calculate(expression, (context or {}).get("variables"))
+        elif lower.startswith(("論理:", "論理：", "logic:")):
+            expression = re.sub(r"^(論理[:：]|logic:)\s*", "", text, flags=re.IGNORECASE)
+            reasoning = self.reasoner.truth_table(expression)
+        ideas = self.creativity.generate(text, understanding, recalled)
+        meta = self.governance.estimate_confidence(
+            evidence_refs=[
+                ref for item in recalled.get("results", [])
+                for ref in item.get("source_refs", [])
+            ],
+            sample_count=recalled.get("result_count", 0),
+        )
+        return {
+            "status": "processed",
+            "input": text,
+            "six_faculties": {
+                "thought_reasoning": {
+                    "result": reasoning,
+                    "decomposition": understanding.get("sentences", [])[:12],
+                },
+                "understanding_reading": understanding,
+                "knowledge_memory": recalled,
+                "emergence_expression": ideas,
+                "governance_judgement": {
+                    "metacognition": meta,
+                    "automatic_fact_promotion": False,
+                    "generated_hypotheses_require_validation": True,
+                },
+                "self_subjectivity": {
+                    "self_model": self.self_model.snapshot(),
+                    "perspective_appraisal": self.self_model.appraise_other_perspective(text),
+                },
+            },
+            "epistemic_boundary": (
+                "This output is produced by bounded, inspectable algorithms. Unsupported "
+                "semantics, mathematical claims, emotions, and consciousness are not inferred as facts."
+            ),
+        }

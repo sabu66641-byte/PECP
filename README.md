@@ -80,6 +80,35 @@ See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous
 
 PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. The new skill learner acquires narrow, inspectable categorical policies from measured episodes; it is not general-purpose reinforcement learning and cannot infer counterfactual outcomes without environment-supplied ground truth. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
 
+## Integrated six-faculty cognitive architecture
+
+PECP now exposes six interconnected faculties through one runtime, sharing one continuity journal and the same emergence/governance cycle:
+
+1. **Thought and reasoning:** bounded arithmetic evaluation, propositional truth tables, forward-chaining inference, dependency-aware planning, and task decomposition.
+2. **Understanding and reading:** sentence segmentation, extractive summaries, lexical context overlap, repeated-feature abstraction, ambiguity cues, and cautious perspective appraisal.
+3. **Knowledge and memory:** provenance-aware retrieval across independently trusted semantic records, episodic observations, and validated procedural policies.
+4. **Emergence and expression:** structured analogy, decomposition, inversion, and combination proposals. These are unverified hypotheses with suggested falsification tests, not automatically accepted facts.
+5. **Governance and judgement:** evidence-coverage estimation, explicit uncertainty, hard-constraint precedence, and deferral when the evidence is inadequate.
+6. **Self and subjectivity:** a persistent operational identity/capability model, mission-relative priorities, and bounded affect-appraisal variables.
+
+Use the integrated core:
+
+```python
+from pecp import PECPRuntime
+
+pecp = PECPRuntime()
+report = pecp.think("計算: 2 + 3 * 4")
+print(report["six_faculties"]["thought_reasoning"]["result"])
+
+logic = pecp.evaluate_logic("A → A")
+plan = pecp.plan([
+    {"id": "implement", "depends_on": []},
+    {"id": "verify", "depends_on": ["implement"]},
+])
+```
+
+The formal arithmetic evaluator is AST-whitelisted and does not execute arbitrary Python. Propositional truth tables are exhaustive only up to the configured variable bound. Natural-language handling is bounded lexical/extractive analysis, not general language understanding. Affect appraisal infers tentative textual cues; it does not establish anyone's real feelings. A self-model and a subjective-stance representation do not demonstrate phenomenal consciousness. These limits are part of the design and must remain visible in evaluation reports.
+
 ## License
 
 No license has been selected. All rights reserved by default until the project owner chooses otherwise.

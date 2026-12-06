@@ -128,3 +128,32 @@ Every capability should have a frozen benchmark and report:
 - reproducibility across repeated runs.
 
 PECP should claim improvement only when a controlled comparison demonstrates it.
+
+
+## 9. Six-faculty cognitive architecture
+
+The six faculties are not six independent agents. They are coordinated capabilities of the same PECP runtime and share one continuity kernel:
+
+| Faculty | Bounded implementation | Required boundary |
+|---|---|---|
+| Thought and reasoning | AST-whitelisted arithmetic, propositional truth tables, forward-chaining symbolic inference, dependency-aware plans | Formal coverage is finite; a computed result is not a general mathematical proof |
+| Understanding and reading | Sentence segmentation, extractive summarization, lexical context overlap, repeated-feature abstraction, ambiguity cues | Lexical features do not establish full semantic or pragmatic understanding |
+| Knowledge and memory | Retrieval across independently trusted semantic records, episodic observations, and validated procedural policies | Untrusted episodes never become trusted facts merely by retrieval or repetition |
+| Emergence and expression | Structured analogy, decomposition, inversion, and combination hypotheses with falsification prompts | Novelty is local and heuristic; generated proposals remain unverified |
+| Governance and judgement | Evidence-coverage scores, uncertainty reporting, hard-constraint precedence, explicit deferral | Heuristic confidence is not a truth probability; policy violations cannot be offset by utility |
+| Self and subjectivity | Persistent operational identity, capability metrics, mission-relative stance, affect appraisal | A self-model does not prove consciousness; textual affect appraisal is not felt emotion or direct empathy |
+
+### Runtime API
+
+- `PECPRuntime.think(text, context=None)`: runs the six faculties as one pipeline.
+- `PECPRuntime.calculate(expression, variables=None)`: evaluates a bounded arithmetic expression without arbitrary code execution.
+- `PECPRuntime.evaluate_logic(expression)`: constructs a truth table for a bounded propositional formula and returns counterexamples.
+- `PECPRuntime.infer(facts, rules)`: performs bounded forward chaining over explicit symbolic facts.
+- `PECPRuntime.plan(steps)`: topologically orders a dependency graph and reports cycles or missing dependencies.
+- `PECPRuntime.cognitive_overview()`: returns the capability inventory and epistemic boundaries.
+
+The integrated pipeline uses the same journal and skill learner as the existing PECP runtime. Memory retrieval is provenance-aware; only trusted semantic records are retrieved as facts, while episodes and procedural policies remain separately labelled. Generated hypotheses are never auto-promoted. The formal evaluator is not a theorem prover, and the text reader is not a general-purpose language model. Consciousness and subjective feeling are not claimed or inferred from these representations.
+
+### Six-faculty evaluation requirements
+
+Every faculty must be evaluated independently and as part of the full pipeline. Required measures include arithmetic correctness and rejected-code tests; truth-table agreement with known formulae; inference precision and contradiction detection; planning validity and cycle detection; reading/summarization coverage; retrieval relevance and provenance; hypothesis novelty plus falsification rate; confidence calibration on held-out outcomes; governance-violation rejection; and self-model consistency across restart. Improvement claims require held-out results, not implementation presence alone.

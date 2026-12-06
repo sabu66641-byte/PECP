@@ -6,6 +6,7 @@ from typing import Any
 from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
 from .learning import SkillLearner
+from .faculties import CognitiveArchitecture
 
 
 class PECPRuntime:
@@ -19,6 +20,31 @@ class PECPRuntime:
         self.kernel = ContinuityMemoryKernel(memory_path)
         self.reasoner = InternalReasoner()
         self.skill_learner = SkillLearner(self.kernel)
+        self.faculties = CognitiveArchitecture(self.kernel, self.skill_learner)
+
+    def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8) -> dict:
+        """Process a text input through PECP's integrated six-faculty cognitive core."""
+        return self.faculties.process(prompt, context=context, memory_limit=memory_limit)
+
+    def cognitive_overview(self) -> dict:
+        """Return the implemented capability map and explicit epistemic boundaries."""
+        return self.faculties.overview()
+
+    def calculate(self, expression: str, variables: dict | None = None) -> dict:
+        """Evaluate a bounded arithmetic expression without executing arbitrary code."""
+        return self.faculties.reasoner.calculate(expression, variables)
+
+    def evaluate_logic(self, expression: str) -> dict:
+        """Exhaustively evaluate a bounded propositional formula."""
+        return self.faculties.reasoner.truth_table(expression)
+
+    def infer(self, facts: list[str], rules: list[dict], *, max_steps: int = 100) -> dict:
+        """Apply bounded forward-chaining inference to explicit symbolic facts."""
+        return self.faculties.reasoner.infer(facts, rules, max_steps=max_steps)
+
+    def plan(self, steps: list[dict]) -> dict:
+        """Topologically order a dependency-constrained plan."""
+        return self.faculties.reasoner.plan(steps)
 
     def recommend_action(self, task_family: str, context: dict) -> dict:
         """Return a validated, non-executable skill recommendation."""
@@ -98,7 +124,8 @@ class PECPRuntime:
             "status": "completed" if proposals else "idle",
             "api_required": False,
             "model_retraining_required_for_memory_updates": False,
-            "cognition": "bounded_symbolic_state_gap_reasoning",
+            "cognition": "integrated_bounded_six_faculty_architecture",
+            "cognitive_faculties": self.faculties.overview(),
             "snapshot": {
                 "event_count": snapshot.event_count,
                 "record_count": snapshot.record_count,
