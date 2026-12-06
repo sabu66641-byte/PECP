@@ -265,7 +265,13 @@ class IncrementalExperienceLearner:
         """Replay journal events after the current in-memory cursor."""
         processed = 0
         latest_seq = self._last_seq
-        for event in self.kernel.read_events():
+        reader = getattr(self.kernel, "read_events_since", None)
+        events = (
+            reader(self._last_seq)
+            if callable(reader)
+            else self.kernel.read_events()
+        )
+        for event in events:
             seq = int(event.get("seq", 0))
             if seq <= self._last_seq:
                 continue

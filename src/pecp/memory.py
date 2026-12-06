@@ -22,6 +22,9 @@ class MemoryKernel:
     def __init__(self, path="data/pecp_memory.jsonl"):
         self.path = Path(path); self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(exist_ok=True); self.lock = threading.RLock()
+        self._event_offsets = [0]
+        self._event_hashes = []
+        self._known_file_stat = None
         rows = self.read_events(); self.seq = len(rows)
         self.last_hash = rows[-1]["event_hash"] if rows else "0" * 64
 
@@ -32,11 +35,26 @@ class MemoryKernel:
     @staticmethod
     def digest(value): return hashlib.sha256(value.encode()).hexdigest()
 
+    def _remember_journal_index(self, rows, offsets):
+        self._event_offsets = offsets
+        self._event_hashes = [row["event_hash"] for row in rows]
+        self.seq = len(rows)
+        self.last_hash = rows[-1]["event_hash"] if rows else "0" * 64
+        stat = self.path.stat()
+        self._known_file_stat = (stat.st_size, stat.st_mtime_ns)
+
     def read_events(self):
-        rows, prev = [], "0" * 64
+        """Fully verify the journal and refresh its in-process byte-offset index."""
+        rows, prev, offsets = [], "0" * 64, [0]
         with self.path.open(encoding="utf-8") as f:
-            for n, line in enumerate(f, 1):
-                if not line.strip(): continue
+            n = 0
+            while True:
+                line = f.readline()
+                if not line:
+                    break
+                n += 1
+                if not line.strip():
+                    continue
                 try: row = json.loads(line)
                 except json.JSONDecodeError as e: raise JournalIntegrityError(f"invalid JSON at line {n}") from e
                 supplied = row.pop("event_hash", None)
@@ -45,17 +63,81 @@ class MemoryKernel:
                 if supplied != self.digest(self.canon(row)):
                     raise JournalIntegrityError(f"event hash mismatch at line {n}")
                 row["event_hash"] = supplied; rows.append(row); prev = supplied
+                offsets.append(f.tell())
+        self._remember_journal_index(rows, offsets)
         return rows
+
+    def read_events_since(self, seq):
+        """Read and verify only journal events appended after a verified sequence.
+
+        The existing prefix is trusted only while its file size and modification
+        timestamp match the last indexed state. Any external change triggers a
+        complete hash-chain verification before the index is reused.
+        """
+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+            raise ValueError("seq must be a non-negative integer")
+        with self.lock:
+            stat = self.path.stat()
+            current_stat = (stat.st_size, stat.st_mtime_ns)
+            if current_stat != self._known_file_stat:
+                rows = self.read_events()
+                self.seq = len(rows)
+                self.last_hash = rows[-1]["event_hash"] if rows else "0" * 64
+            if seq > self.seq:
+                raise ValueError("seq is ahead of the verified journal")
+            if seq == self.seq:
+                return []
+
+            previous = self._event_hashes[seq - 1] if seq else "0" * 64
+            rows = []
+            with self.path.open(encoding="utf-8") as f:
+                f.seek(self._event_offsets[seq])
+                expected = seq + 1
+                while True:
+                    line = f.readline()
+                    if not line:
+                        break
+                    if not line.strip():
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError as exc:
+                        raise JournalIntegrityError(
+                            f"invalid JSON at line {expected}"
+                        ) from exc
+                    supplied = row.pop("event_hash", None)
+                    if row.get("seq") != expected or row.get("previous_hash") != previous:
+                        raise JournalIntegrityError(
+                            f"broken sequence/hash link at line {expected}"
+                        )
+                    if supplied != self.digest(self.canon(row)):
+                        raise JournalIntegrityError(f"event hash mismatch at line {expected}")
+                    row["event_hash"] = supplied
+                    rows.append(row)
+                    previous = supplied
+                    expected += 1
+            if expected - 1 != self.seq:
+                raise JournalIntegrityError("journal index does not match the appended event count")
+            return rows
 
     def _append(self, event_type, payload, actor):
         with self.lock:
+            stat = self.path.stat()
+            if (stat.st_size, stat.st_mtime_ns) != self._known_file_stat:
+                rows = self.read_events()
+                self.seq = len(rows)
+                self.last_hash = rows[-1]["event_hash"] if rows else "0" * 64
             row = {"seq": self.seq + 1, "event_id": str(uuid4()), "timestamp": self.now(),
                    "event_type": event_type, "actor": actor, "previous_hash": self.last_hash,
                    "payload": payload}
             row["event_hash"] = self.digest(self.canon(row))
             with self.path.open("a", encoding="utf-8") as f:
                 f.write(self.canon(row) + "\n"); f.flush(); os.fsync(f.fileno())
+                self._event_offsets.append(f.tell())
+            self._event_hashes.append(row["event_hash"])
             self.seq += 1; self.last_hash = row["event_hash"]
+            stat = self.path.stat()
+            self._known_file_stat = (stat.st_size, stat.st_mtime_ns)
             return row
 
     def all_records(self):

@@ -396,3 +396,25 @@ This model remains a bounded predictive association learner. It does not prove
 causality, solve arbitrary tasks, or autonomously execute actions. Numeric features
 are clipped/quantized, identifiers are excluded by the context feature extractor,
 and the fixed hash space places an explicit ceiling on its representation capacity.
+
+
+## 15. Incremental journal cursor for long-running learning
+
+Repeatedly scanning the entire append-only journal for every new prediction would
+make the continual-learning path increasingly expensive. The memory kernel now
+builds a verified byte-offset and hash index during full journal verification.
+Online learner synchronization then reads only events after its last processed
+sequence and validates each new event against the prior hash.
+
+If the journal file size or modification timestamp changes outside the current
+kernel process, the kernel performs a complete hash-chain verification before
+refreshing its index. Appends made through the current kernel update the cursor
+and known file metadata atomically within its process lock. A full
+`verify_journal()` remains available for explicit integrity audits.
+
+This removes the ordinary per-observation full-history scan from the online
+learner's synchronization path. Startup still verifies/replays the journal to
+reconstruct the in-memory model, and other APIs that explicitly request all
+records may still perform full scans. The kernel remains a single-process
+reference implementation; this cursor is not a substitute for transactional
+multi-process storage or a production database.
