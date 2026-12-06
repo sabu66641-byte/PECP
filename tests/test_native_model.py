@@ -73,6 +73,19 @@ def test_dataset_rejects_reused_identifiers_with_different_content():
         )
 
 
+def test_duplicate_text_cannot_cross_train_validation_boundary():
+    dataset = NativeModelDataset()
+    dataset.add_document(
+        "同じ文章", source="first-source", authorization_granted=True,
+        split="train", document_id="first",
+    )
+    with pytest.raises(ValueError, match="duplicate_content_crosses_data_splits"):
+        dataset.add_document(
+            "同じ文章", source="second-source", authorization_granted=True,
+            split="validation", document_id="second",
+        )
+
+
 def test_model_trains_and_predicts_without_external_dependencies():
     dataset = make_dataset()
     model = NativeCharacterLanguageModel(order=3)
