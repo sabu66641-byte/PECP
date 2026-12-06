@@ -11,6 +11,7 @@ from .adapters import ObservationAdapterRegistry
 from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
+from .native_model import NativeCharacterLanguageModel, NativeModelDataset
 
 
 class PECPRuntime:
@@ -26,6 +27,10 @@ class PECPRuntime:
         self.skill_learner = SkillLearner(self.kernel)
         self.online_learner = IncrementalExperienceLearner(self.kernel)
         self.observation_adapters = ObservationAdapterRegistry()
+        # The native language model is opt-in and isolated from live dialogue.
+        # No user message is added to its training corpus automatically.
+        self.native_model_dataset = NativeModelDataset()
+        self.native_language_model = NativeCharacterLanguageModel()
         self.faculties = CognitiveArchitecture(
             self.kernel, self.skill_learner, self.online_learner
         )
@@ -35,6 +40,60 @@ class PECPRuntime:
         return self.faculties.process(
             prompt, context=context, memory_limit=memory_limit, session_id=session_id
         )
+
+    def add_native_model_document(
+        self, text: str, *, source: str, authorization_granted: bool = False,
+        split: str | None = None, document_id: str | None = None,
+    ) -> dict:
+        """Add an explicitly authorized model-training/evaluation document."""
+        return self.native_model_dataset.add_document(
+            text, source=source, authorization_granted=authorization_granted,
+            split=split, document_id=document_id,
+        )
+
+    def train_native_language_model(self, *, reset: bool = True) -> dict:
+        """Train PECP's small native language-model baseline on approved data."""
+        return self.native_language_model.fit(self.native_model_dataset, reset=reset)
+
+    def evaluate_native_language_model(self) -> dict:
+        """Evaluate the native model only on its held-out validation partition."""
+        return self.native_language_model.evaluate(self.native_model_dataset)
+
+    def generate_native_language_candidate(
+        self, prompt: str, *, max_new_characters: int = 120, top_k: int = 1, seed: int = 0,
+    ) -> dict:
+        """Generate an unverified research candidate, never an approved answer."""
+        return self.native_language_model.generate(
+            prompt, max_new_characters=max_new_characters, top_k=top_k, seed=seed
+        )
+
+    def native_language_model_report(self) -> dict:
+        return {
+            "model": self.native_language_model.report(),
+            "dataset": self.native_model_dataset.report(),
+            "dialogue_integration": "disabled_until_held_out_quality_gates_pass",
+        }
+
+    def save_native_language_artifacts(
+        self, dataset_path: str, checkpoint_path: str,
+    ) -> dict:
+        """Persist the approved corpus metadata/data and model checkpoint explicitly."""
+        self.native_model_dataset.save(dataset_path)
+        self.native_language_model.save(checkpoint_path)
+        return {
+            "status": "saved",
+            "dataset_path": dataset_path,
+            "checkpoint_path": checkpoint_path,
+            "model": self.native_language_model.report(),
+        }
+
+    def load_native_language_artifacts(
+        self, dataset_path: str, checkpoint_path: str,
+    ) -> dict:
+        """Restore explicitly persisted model research state from operator paths."""
+        self.native_model_dataset = NativeModelDataset.load(dataset_path)
+        self.native_language_model = NativeCharacterLanguageModel.load(checkpoint_path)
+        return self.native_language_model_report()
 
     def solve_linear_equation(self, equation: str) -> dict:
         return self.faculties.proof_kernel.solve_linear_equation(equation)
