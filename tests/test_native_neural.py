@@ -175,3 +175,18 @@ def test_runtime_connects_native_model_to_six_faculties_without_auto_promotion(t
         "emergence_expression", "governance_judgement", "self_subjectivity",
     }
     assert result["governance"]["decision"] == "defer_candidate_until_independent_validation"
+
+    runtime.native_model_dataset = make_dataset()
+    dataset_path = tmp_path / "artifacts" / "dataset.json"
+    checkpoint_path = tmp_path / "artifacts" / "model.pt"
+    saved = runtime.save_native_transformer_artifacts(
+        str(dataset_path), str(checkpoint_path)
+    )
+    assert saved["status"] == "saved"
+    restored = PECPRuntime(memory_path=str(tmp_path / "restored.jsonl"))
+    loaded = restored.load_native_transformer_artifacts(
+        str(dataset_path), str(checkpoint_path)
+    )
+    assert loaded["status"] == "restored"
+    assert restored.native_model_dataset.report()["document_count"] == 4
+    assert restored.native_transformer_report()["status"] == "ready"
