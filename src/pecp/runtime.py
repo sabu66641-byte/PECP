@@ -733,7 +733,13 @@ class PECPRuntime:
             labels=labels,
         )
         update = self.online_learner.observe_persisted(episode)
-        return {**episode, "online_prediction": prediction, "online_update": update}
+        self_model_update = self.faculties.refresh_learning_state()
+        return {
+            **episode,
+            "online_prediction": prediction,
+            "online_update": update,
+            "self_model_update": self_model_update,
+        }
 
     def set_fact_freshness(self, candidate_id: str, *, reviewer: str, ttl_seconds: int) -> dict:
         """Expire time-sensitive trusted facts and require fresh evidence for replacement."""
@@ -857,6 +863,7 @@ class PECPRuntime:
         )
         if report["active_observations"].get("collected", 0) > 0:
             report["status"] = "completed"
+        report["self_model_learning_refresh"] = self.faculties.refresh_learning_state()
         report["online_learning"] = self.online_learner.report()
         report["active_observation_agenda"] = self.online_learner.propose_next_observations()
         report["learning"] = self.kernel.learning_metrics()
