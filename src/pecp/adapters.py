@@ -14,7 +14,7 @@ class ObservationAdapter(Protocol):
     """Read-only observation contract for one or more task families."""
 
     adapter_id: str
-    task_families: set[str]
+    task_families: set[str] | frozenset[str]
 
     def observe(self, request: dict) -> dict:
         """Return one externally measured observation for the requested condition."""
@@ -30,7 +30,7 @@ class ObservationAdapterRegistry:
 
     @staticmethod
     def _normalise_families(value: Any) -> set[str]:
-        if not isinstance(value, (set, list, tuple)):
+        if not isinstance(value, (set, frozenset, list, tuple)):
             raise ValueError("adapter_task_families_must_be_a_set_or_sequence")
         families = {
             str(item).strip()[:100]
