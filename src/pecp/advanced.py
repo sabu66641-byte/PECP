@@ -419,8 +419,8 @@ class ProofKernel:
         if len(parts) != 2 or not all(part.strip() for part in parts):
             return {"status": "unsupported_or_invalid", "reason": "equation_must_contain_one_equals_sign"}
         try:
-            left = PolynomialNormalizer.normalize(parts[0])
-            right = PolynomialNormalizer.normalize(parts[1])
+            left = PolynomialNormalizer.normalize(parts[0].strip())
+            right = PolynomialNormalizer.normalize(parts[1].strip())
             difference = PolynomialNormalizer._add(left, right, -1)
             variables = sorted({
                 name for polynomial in (left, right)
