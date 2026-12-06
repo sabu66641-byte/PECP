@@ -26,7 +26,14 @@ sys.path.insert(0, str(ROOT / "src"))
 from pecp.runtime import PECPRuntime  # noqa: E402
 
 MEMORY_PATH = os.environ.get("PECP_MEMORY_PATH", str(ROOT / "data" / "pecp_memory.jsonl"))
-RUNTIME = PECPRuntime(MEMORY_PATH)
+RUNTIME: PECPRuntime | None = None
+
+
+def get_runtime() -> PECPRuntime:
+    global RUNTIME
+    if RUNTIME is None:
+        RUNTIME = PECPRuntime(MEMORY_PATH)
+    return RUNTIME
 
 
 def _short(value: Any, limit: int = 240) -> str:
@@ -200,7 +207,7 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
             return
         try:
             with _RUNTIME_LOCK:
-                report = RUNTIME.think(message.strip(), session_id=session_id)
+                report = get_runtime().think(message.strip(), session_id=session_id)
             self._send(200, build_chat_payload(report), "application/json; charset=utf-8")
         except Exception:
             self._send(500, {"error": "pecp_processing_failed"}, "application/json; charset=utf-8")
