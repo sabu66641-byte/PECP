@@ -1074,7 +1074,7 @@ class CognitiveArchitecture:
             "concept_candidate_count": len(concept_candidates.get("concepts", [])),
             "theory_candidate_count": len(theory_candidates.get("theories", [])),
             "experience_learning": {
-                "mode": learning_state["learning_mode"],
+                "learning_mode": learning_state["learning_mode"],
                 "scored_episodes": learning_state["scored_episodes"],
                 "brier_score": learning_state["brier_score"],
                 "drift_signal_count": len(learning_state["drift_signals"]),
@@ -1147,6 +1147,7 @@ class CognitiveArchitecture:
                         "online_learning": learning_state,
                         "drift_signals": learning_state["drift_signals"],
                     },
+                    "drift_signals": learning_state["drift_signals"],
                     "recommendations_are_advisory": True,
                     "automatic_fact_promotion": False,
                     "generated_hypotheses_require_validation": True,
