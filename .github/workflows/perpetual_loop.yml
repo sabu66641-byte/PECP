@@ -1,0 +1,51 @@
+name: PECP Perpetual Evolution Loop
+
+on:
+  schedule:
+    # One bounded cycle per hour; GitHub may delay scheduled runs.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pecp-perpetual-loop
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  evolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout PECP memory and runtime
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify journal and run one bounded PECP cycle
+        env:
+          PECP_API_BASE_URL: ${{ vars.PECP_API_BASE_URL }}
+          PECP_API_KEY: ${{ secrets.PECP_API_KEY }}
+          PECP_MODEL: ${{ vars.PECP_MODEL }}
+          PECP_TIMEOUT_SECONDS: "45"
+          PECP_MAX_PROPOSALS_PER_RUN: "2"
+          PECP_MEMORY_PATH: data/pecp_memory.jsonl
+        run: |
+          python memory_kernel.py verify
+          python pecp_engine.py --once
+      - name: Commit governed memory journal
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/pecp_memory.jsonl
+          if git diff --cached --quiet; then
+            echo "No memory changes; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(pecp): record governed evolution cycle"
+          git push origin HEAD:main
