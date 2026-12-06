@@ -48,6 +48,7 @@ The key difference is **incremental, versioned state evolution**, not periodic r
 - Context-conditioned Bayesian outcome estimates, uncertainty intervals, conservative comparative recommendations, and action-specific drift abstention.
 - PECP-generated observation agendas and falsifiable observational hypotheses from accumulated experience; hypotheses remain untrusted.
 - Explicitly registered passive observation adapters that let the normal continuous loop collect traceable measurements and feed them back into online learning without executing generated actions.
+- Opt-in federated read-only metadata observation from OpenAlex, Crossref, arXiv, and GitHub public repository search, with bounded requests, provider-specific pacing, cooldown/backoff, source URLs, and no full-text harvesting.
 - All six faculties receive the same learning state: memory tracks measured experience, emergence prioritizes observations, governance reacts to drift, and the persistent self-model records evidence-based learning metrics.
 - Optional expiry windows for independently attested, time-sensitive facts; a reviewer must set the TTL, and expired facts are excluded from trusted retrieval.
 - Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation. The current reviewer allowlist is configuration-based, not cryptographic proof of a person's identity.
