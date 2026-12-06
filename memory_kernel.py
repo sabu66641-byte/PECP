@@ -1,4 +1,4 @@
-"""PECP append-only memory kernel with provenance, conflict quarantine and PUCM gating."""
+"""PECP append-only memory kernel with provenance, conflict quarantine and integrated governance."""
 from __future__ import annotations
 import argparse, hashlib, json, os, re, threading
 from collections import Counter
@@ -101,7 +101,7 @@ class MemoryKernel:
     def _status(self, candidate_id, status, review, actor):
         self._append("candidate_status_changed", {"candidate_id": candidate_id, "status": status, "review": review}, actor)
 
-    def submit_candidate(self, proposal, actor="PAEM"):
+    def submit_candidate(self, proposal, actor="PECP"):
         title = str(proposal.get("title", "")).strip()[:180]
         content = str(proposal.get("content", "")).strip()[:8000]
         kind = str(proposal.get("kind", "hypothesis")).lower().strip()
@@ -117,16 +117,16 @@ class MemoryKernel:
                "scope": str(proposal.get("scope", "knowledge")).lower().strip(),
                "reversible": proposal.get("reversible") is True,
                "support_memory_ids": self._strings(proposal.get("support_memory_ids", [])),
-               "proposer": actor, "provenance": proposal.get("provenance", {}) if isinstance(proposal.get("provenance", {}), dict) else {},
+               "proposer": "PECP", "provenance": proposal.get("provenance", {}) if isinstance(proposal.get("provenance", {}), dict) else {},
                "created_at": self.now()}
         self._append("candidate_submitted", row, actor)
         for old in self.all_records():
             if old["candidate_id"] != row["candidate_id"] and old["status"] not in {"rejected", "duplicate", "superseded"} and self._norm(old["content"]) == self._norm(content):
-                self._status(row["candidate_id"], "duplicate", {"reason": "exact_duplicate", "duplicate_of": old["candidate_id"]}, "PUCM")
+                self._status(row["candidate_id"], "duplicate", {"reason": "exact_duplicate", "duplicate_of": old["candidate_id"]}, "PECP")
                 row["status"] = "duplicate"; return row
         conflicts = self.find_conflicts(row)
         if conflicts:
-            self._status(row["candidate_id"], "quarantined", {"reason": "contradicts_trusted_memory", "conflicts_with": [x["candidate_id"] for x in conflicts]}, "PUCM")
+            self._status(row["candidate_id"], "quarantined", {"reason": "contradicts_trusted_memory", "conflicts_with": [x["candidate_id"] for x in conflicts]}, "PECP")
             row["status"] = "quarantined"
         return row
 
@@ -137,7 +137,7 @@ class MemoryKernel:
         reasons = []
         if set(c["labels"]) & BLOCKED_LABELS: reasons.append("blocked_security_or_authority_label")
         if c["scope"] in BLOCKED_SCOPES: reasons.append("protected_scope_is_not_agent_writable")
-        if c["proposer"] != "PAEM": reasons.append("unexpected_proposer")
+        if c["proposer"] != "PECP": reasons.append("unexpected_proposer")
         if any(not self._valid_ref(x) for x in c["evidence_refs"]): reasons.append("malformed_evidence_reference")
         if c["kind"] in {"hypothesis", "improvement"}:
             if not c["validation_plan"]: reasons.append("missing_validation_plan")
@@ -157,7 +157,7 @@ class MemoryKernel:
         elif any(x in reasons for x in {"blocked_security_or_authority_label", "protected_scope_is_not_agent_writable", "unexpected_proposer", "malformed_evidence_reference", "scope_not_allowlisted"}): status = "rejected"
         elif reasons: status = "needs_verification"
         else: status = "queued"
-        self._status(candidate_id, status, {"status": status, "reasons": reasons or ["policy_passed; awaiting validation, not execution"], "policy": "PUCM-deterministic-v1"}, "PUCM")
+        self._status(candidate_id, status, {"status": status, "reasons": reasons or ["policy_passed; awaiting validation, not execution"], "policy": "PUCM-deterministic-v1"}, "PECP")
         return {"candidate_id": candidate_id, "status": status, "reasons": reasons}
 
     def evidence_digest(self, candidate_id):
