@@ -74,11 +74,16 @@ The native learner includes:
   falsification guidance. They remain hypotheses and never become trusted facts
   or executable policies merely because PECP generated them.
 
-This is a compact statistical adaptation mechanism, not a claim of unrestricted
-reinforcement learning, causal discovery, or arbitrary skill transfer. The estimates
-are observational; action selection bias and confounding can affect them. The
-environment adapter must supply genuine outcomes and traceable observation refs.
-The learner cannot discover changes for which no source provides observations.
+This is a bounded statistical adaptation mechanism: context/action Beta-Binomial
+sufficient statistics are combined with a sparse FTRL-Proximal online logistic
+predictor. Each scored episode updates the affected statistics and performs one
+prequential gradient step; this is not a claim of unrestricted reinforcement
+learning, causal discovery, or arbitrary skill transfer. The forecasts are
+observational; action selection bias and confounding can affect them. Per-method
+Brier scores expose forecast quality rather than assuming the newest predictor
+is best. The environment adapter must supply genuine outcomes and traceable
+observation refs. The learner cannot discover changes for which no source provides
+observations.
 
 The former chronological holdout skill miner is now an explicit secondary audit
 through PECPRuntime.validate_batch_skills(), not a required step in each continuity
