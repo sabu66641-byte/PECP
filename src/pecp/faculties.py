@@ -18,6 +18,16 @@ import math
 import re
 from typing import Any
 
+from .advanced import (
+    ConceptTheoryEngine,
+    FiniteConstraintSolver,
+    HierarchicalMemory,
+    LongContextManager,
+    PersistentSelfModel,
+    ProofKernel,
+    StrategicController,
+)
+
 
 MAX_EXPRESSION_LENGTH = 512
 MAX_AST_NODES = 160
@@ -425,7 +435,14 @@ class KnowledgeMemory:
                     "confidence": item.get("confidence"),
                     "similarity": round(score, 4),
                 })
+        archived_ids = {
+            event.get("payload", {}).get("episode_id")
+            for event in self.kernel.read_events()
+            if event.get("event_type") == "memory_episode_archived"
+        }
         for episode in self.kernel.episodes(limit=500):
+            if episode.get("episode_id") in archived_ids:
+                continue
             rendered = json.dumps(episode.get("context", {}), ensure_ascii=False, sort_keys=True)
             rendered += " " + str(episode.get("task_family", "")) + " " + str(episode.get("action", ""))
             score = self._score(terms, rendered)
@@ -676,6 +693,13 @@ class CognitiveArchitecture:
         self.creativity = CreativeExpression()
         self.governance = GovernanceMetacognition()
         self.self_model = SelfPerspective(kernel, skill_learner)
+        self.proof_kernel = ProofKernel(self.reasoner)
+        self.problem_solver = FiniteConstraintSolver()
+        self.context_manager = LongContextManager(kernel)
+        self.memory_hierarchy = HierarchicalMemory(kernel, skill_learner)
+        self.concept_engine = ConceptTheoryEngine(kernel)
+        self.strategic_controller = StrategicController(kernel)
+        self.persistent_self = PersistentSelfModel(kernel)
 
     def overview(self) -> dict:
         return {
@@ -691,9 +715,13 @@ class CognitiveArchitecture:
             ],
         }
 
-    def process(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8) -> dict:
+    def process(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
         text = _safe_text(prompt)
-        understanding = self.reader.understand(text, (context or {}).get("prior_text"))
+        context_state = self.context_manager.update(
+            session_id, text, explicit_goals=(context or {}).get("goals")
+        )
+        prior_context = " ".join(item["text"] for item in context_state["messages"][:-1][-8:])
+        understanding = self.reader.understand(text, (context or {}).get("prior_text") or prior_context)
         recalled = self.memory.retrieve(text, limit=memory_limit)
         lower = text.casefold()
         reasoning: dict[str, Any] = {"status": "not_applicable", "method": "no_explicit_formal_task"}
@@ -704,6 +732,8 @@ class CognitiveArchitecture:
             expression = re.sub(r"^(論理[:：]|logic:)\s*", "", text, flags=re.IGNORECASE)
             reasoning = self.reasoner.truth_table(expression)
         ideas = self.creativity.generate(text, understanding, recalled)
+        concept_candidates = self.concept_engine.discover()
+        theory_candidates = self.concept_engine.theorize()
         meta = self.governance.estimate_confidence(
             evidence_refs=[
                 ref for item in recalled.get("results", [])
@@ -711,6 +741,25 @@ class CognitiveArchitecture:
             ],
             sample_count=recalled.get("result_count", 0),
         )
+        perspective_appraisal = self.self_model.appraise_other_perspective(text)
+        self_update = self.persistent_self.update({
+            "current_focus": text[:240],
+            "current_objective": context_state["active_goals"][-1] if context_state["active_goals"] else "understand_current_input",
+            "active_plan": context_state["active_goals"][-8:],
+            "attention_targets": [item["term"] for item in understanding.get("key_terms", [])[:12]],
+            "uncertainty_state": {
+                "reading_status": understanding.get("status"),
+                "reasoning_status": reasoning.get("status"),
+                "unresolved_references": understanding.get("unresolved_reference_cues", []),
+                "memory_result_count": recalled.get("result_count", 0),
+            },
+            "affect_appraisal": perspective_appraisal,
+            "last_observation": {
+                "session_id": session_id,
+                "intent": context_state["current_message"]["intent"],
+                "message_id": context_state["current_message"]["message_id"],
+            },
+        })
         return {
             "status": "processed",
             "input": text,
@@ -719,17 +768,34 @@ class CognitiveArchitecture:
                     "result": reasoning,
                     "decomposition": understanding.get("sentences", [])[:12],
                 },
-                "understanding_reading": understanding,
-                "knowledge_memory": recalled,
-                "emergence_expression": ideas,
+                "understanding_reading": {
+                    **understanding,
+                    "persistent_context": context_state,
+                    "intent_confidence": 0.35 if context_state["current_message"]["intent"] != "statement_or_unknown" else 0.15,
+                },
+                "knowledge_memory": {
+                    **recalled,
+                    "hierarchy": self.memory_hierarchy.overview(),
+                },
+                "emergence_expression": {
+                    **ideas,
+                    "concept_candidates": concept_candidates,
+                    "theory_candidates": theory_candidates,
+                },
                 "governance_judgement": {
-                    "metacognition": meta,
+                    "metacognition": {
+                        **meta,
+                        "forecast_calibration": self.strategic_controller.calibration_report(),
+                    },
                     "automatic_fact_promotion": False,
                     "generated_hypotheses_require_validation": True,
                 },
                 "self_subjectivity": {
                     "self_model": self.self_model.snapshot(),
-                    "perspective_appraisal": self.self_model.appraise_other_perspective(text),
+                    "persistent_perspective": self.persistent_self.introspect(),
+                    "self_model_update": self_update,
+                    "context_state": context_state,
+                    "perspective_appraisal": perspective_appraisal,
                 },
             },
             "epistemic_boundary": (

@@ -3,6 +3,7 @@ from .cognition import CognitiveSnapshot, InternalReasoner
 from .continuity import ContinuityMemoryKernel, ContinuousRunner
 from .experiments import ExperimentResult, ParameterVector, pareto_frontier
 from .faculties import CognitiveArchitecture, GovernanceMetacognition, ThoughtReasoning
+from .advanced import ProofKernel, PolynomialNormalizer, FiniteConstraintSolver
 from .governance import MissionContract, PolicyDecision, PolicyGate
 from .knowledge import KnowledgeBase, KnowledgeItem
 from .runtime import PECPRuntime
@@ -10,6 +11,9 @@ from .runtime import PECPRuntime
 __all__ = [
     "CognitiveSnapshot",
     "CognitiveArchitecture",
+    "ProofKernel",
+    "PolynomialNormalizer",
+    "FiniteConstraintSolver",
     "GovernanceMetacognition",
     "ContinuityMemoryKernel",
     "ContinuousRunner",

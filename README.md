@@ -109,6 +109,79 @@ plan = pecp.plan([
 
 The formal arithmetic evaluator is AST-whitelisted and does not execute arbitrary Python. Propositional truth tables are exhaustive only up to the configured variable bound. Natural-language handling is bounded lexical/extractive analysis, not general language understanding. Affect appraisal infers tentative textual cues; it does not establish anyone's real feelings. A self-model and a subjective-stance representation do not demonstrate phenomenal consciousness. These limits are part of the design and must remain visible in evaluation reports.
 
+## Advanced six-faculty capabilities
+
+The initial six-faculty integration is extended with executable mathematics, persistent context, hierarchical memory, candidate concept/theory formation, long-horizon governance, and a persistent first-person operational self-model.
+
+### Mathematics and proof checking
+
+```python
+from pecp import PECPRuntime
+from pecp.advanced import ProofKernel
+
+pecp = PECPRuntime()
+
+# Exact rational polynomial identity
+identity = pecp.prove_arithmetic_identity(
+    "x**2 + 2*x + 1",
+    "(x + 1)**2",
+)
+
+# Exhaustive propositional theorem proving
+tautology = pecp.prove_tautology("(A and B) → A")
+
+# A checkable induction proof object
+body = {"op": "eq", "left": "n + 0", "right": "n"}
+base = {
+    "rule": "arith_eq",
+    "formula": {"op": "eq", "left": "0 + 0", "right": "0"},
+}
+successor = ProofKernel.substitute_formula(body, "n", "(n + 1)")
+step = {
+    "rule": "implies_intro",
+    "assumption": body,
+    "proof": {"rule": "arith_eq", "formula": successor},
+}
+theorem = {"op": "forall", "var": "n", "domain": "nat", "body": body}
+induction = pecp.prove_by_induction(theorem, base, step)
+
+# Bounded finite-domain constraint solving
+solution = pecp.solve_constraints(
+    {"x": [0, 1, 2, 3], "y": [0, 1, 2, 3]},
+    ["x + y == 3", "x < y"],
+)
+```
+
+The proof kernel checks explicit natural-deduction proof objects, polynomial identities over exact rational coefficients, exhaustive propositional truth-table certificates, and the base/step obligations of natural-number induction. It is a small trusted kernel, not a complete implementation of higher-order mathematics. Induction proof objects must supply both independently checked subproofs. The finite-domain solver is exhaustive only within its configured state budget and never claims a result outside that finite domain.
+
+### Understanding and persistent context
+
+`PECPRuntime.think(text, session_id="...")` stores a bounded, append-only session history in PECP's journal. It retains recent turns, active goal candidates, unresolved questions, salient terms, intent hypotheses, and candidate referents across process restarts. Semantic frames mark subject/predicate, agent/action/object, conditional and causal patterns, negation, and modality. These frames are explicitly tagged as syntactic hypotheses; ambiguous pronouns and implied intent are not silently treated as certain.
+
+### Hierarchical memory and forgetting control
+
+```python
+memory_map = pecp.memory_hierarchy()
+consolidation = pecp.consolidate_memory(minimum_support=3)
+retention = pecp.control_forgetting(max_active_episodes=2000)
+```
+
+PECP distinguishes trusted semantic memory, episodic observations, validated procedural skills, and candidate conceptual/theoretical knowledge. Consolidation creates evidence-linked candidates rather than self-attested facts. Forgetting control logically archives low-priority unsuccessful/unscored episodes while preserving the append-only journal; it does not erase successful episodes or audit history.
+
+### Concept formation and theory candidates
+
+`discover_concepts(observations=None)` identifies recurring compositional patterns. `generate_theories()` proposes task-family hypotheses with support episode IDs, measurable predictions, alternatives, and counterexample conditions. These are candidate concepts and theories, never trusted conclusions by default. Novelty and explanatory value require independent comparison and held-out tests.
+
+### Long-horizon governance and calibration
+
+`strategic_plan(objectives, resource_budget=..., horizon="long_term")` arbitrates multiple objectives using priority, urgency, impact, evidence confidence, risk, synergy, dependencies, deadlines/milestones, and resource limits. Protected constraints are checked before utility ranking. Forecasts may be recorded and resolved using traceable outcome references; `calibration_report()` reports Brier score and expected calibration error on the resolved forecast set.
+
+### Persistent self-model and operational perspective
+
+Every `think` cycle writes a versioned operational self-state containing focus, objective, attention targets, active plan, uncertainty cues, affect appraisal and last observation. `inspect_self_model()` checks identity, version continuity, journal integrity, self/environment boundaries and its first-person operational frame. Belief changes are retained as evidence-linked revisions that remain hypotheses pending independent validation.
+
+This provides a persistent functional perspective and internal-state model. It does not establish phenomenal consciousness or felt emotion. The system must report this distinction instead of presenting simulated self-representation as proof of subjective experience.
+
 ## License
 
 No license has been selected. All rights reserved by default until the project owner chooses otherwise.

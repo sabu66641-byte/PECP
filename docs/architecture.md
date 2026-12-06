@@ -157,3 +157,57 @@ The integrated pipeline uses the same journal and skill learner as the existing 
 ### Six-faculty evaluation requirements
 
 Every faculty must be evaluated independently and as part of the full pipeline. Required measures include arithmetic correctness and rejected-code tests; truth-table agreement with known formulae; inference precision and contradiction detection; planning validity and cycle detection; reading/summarization coverage; retrieval relevance and provenance; hypothesis novelty plus falsification rate; confidence calibration on held-out outcomes; governance-violation rejection; and self-model consistency across restart. Improvement claims require held-out results, not implementation presence alone.
+
+
+## 10. Extended six-faculty mechanisms
+
+### 10.1 Formal mathematics and proof kernel
+
+The mathematical core is divided into a restricted expression language, polynomial normalizer, finite propositional evaluator, natural-deduction proof checker, and finite-domain search solver.
+
+- Polynomial identities are reduced to canonical sparse polynomials with exact rational coefficients. The parser admits only constants, variables, unary signs, addition, subtraction, multiplication, bounded non-negative integer powers, and division by a non-zero constant.
+- Propositional theorems are proved by exhaustive truth-table certificates within the configured variable bound. The checker recomputes the table rather than trusting a claimed verdict.
+- Natural-deduction proof terms support assumptions, implication introduction/elimination, conjunction/disjunction rules, negation introduction, equality rules, universal quantification, and contradiction.
+- Natural-number induction requires the exact base instance P(0) and a checked implication P(n) → P(n+1). Both proof objects are checked by the same small kernel before the quantified theorem is accepted.
+- Finite constraint solving searches the entire Cartesian product only when it is below a fixed state budget; otherwise it returns a bounded-out result and does not infer unsatisfiability.
+
+The checker is intentionally small and inspectable. It is not a full higher-order logic system, does not cover all mathematical foundations, and must not be used to assert unverified open-problem solutions.
+
+### 10.2 Persistent understanding and discourse state
+
+Each named session is journaled independently. A turn stores a bounded message record, active goal candidates, unresolved questions, salient terms, intent hypothesis, and recent referents. The reader constructs candidate semantic frames for subject/predicate, agent/action/object, causal/conditional discourse, negation and modality. Coreference links are hypotheses with low confidence rather than forced resolutions. The rolling context is rebuilt from the verified append-only journal after restart.
+
+### 10.3 Hierarchical memory, consolidation and forgetting
+
+The hierarchy distinguishes:
+- semantic memory: independently trusted claims with provenance and freshness controls;
+- episodic memory: observed context/action/outcome records;
+- procedural memory: validated, task-family-limited skill policies;
+- conceptual memory: recurring concept/theory candidates with evidence links.
+
+Consolidation only proposes patterns backed by multiple episodes. Forgetting control adds logical archive events for low-priority unsuccessful or unscored episodes. It never removes original journal entries, trusted facts, or successful episodes. This protects auditability while bounding active retrieval.
+
+### 10.4 Emergent concepts and theory candidates
+
+Recurring feature combinations are retained as candidate concepts. Task-family episode patterns may yield theory candidates containing supporting episode IDs, an explicit prediction, counterexample condition, and alternative explanations. Neither is promoted to trusted knowledge by generation, frequency alone, or PECP confidence. Promotion remains governed by the existing independent review/attestation path and requires held-out validation.
+
+### 10.5 Strategic control and decision calibration
+
+Objective arbitration applies hard constraints before scoring. Eligible objectives are ranked using explicit utility, urgency, impact, evidence confidence, risk, synergy and estimated cost; dependency closure ensures prerequisites are selected before dependent work. Resource and selection bounds are enforced. Forecast calibration uses resolved, reference-backed outcomes and reports Brier score plus expected calibration error; estimates remain domain-specific and data-dependent.
+
+### 10.6 Functional first-person self-model
+
+The self-model stores versioned focus, current objective, active plan, attention targets, uncertainty cues, affect appraisal and recent observation. Every update checks identity invariance, allowed state schema, mission presence, principle continuity and version progression. An append-only journal provides restart continuity. The perspective representation separates PECP-owned operational state from external observations and tools.
+
+This is a functional self-model and first-person operational representation. It is not evidence that subjective experience or phenomenal consciousness has been established. Affective appraisal is a representation of textual/state cues, not a claim of felt emotion.
+
+### 10.7 New runtime APIs
+
+- Formal reasoning: `prove_tautology`, `prove_arithmetic_identity`, `prove_by_induction`, `verify_proof`, `solve_constraints`.
+- Context: `think(..., session_id=...)`, `context_state`, `prune_context`.
+- Memory: `memory_hierarchy`, `consolidate_memory`, `control_forgetting`.
+- Emergence: `discover_concepts`, `generate_theories`.
+- Governance: `strategic_plan`, `record_forecast`, `resolve_forecast`, `calibration_report`.
+- Self-model: `update_self_model`, `inspect_self_model`, `revise_self_belief`.
+
+All mechanisms have fixed input, depth, state-count or record-count limits. Bounded-out/unsupported states are first-class outcomes, not silently converted into successful reasoning.
