@@ -131,6 +131,28 @@ class PECPRuntime:
     def native_transformer_report(self) -> dict:
         return self.native_transformer.report()
 
+    def save_native_transformer_artifacts(self, dataset_path: str, checkpoint_path: str) -> dict:
+        """Persist the authorized corpus and the matching native neural checkpoint."""
+        self.native_model_dataset.save(dataset_path)
+        self.native_transformer.save_checkpoint(checkpoint_path)
+        return {
+            "status": "saved",
+            "dataset_path": dataset_path,
+            "checkpoint_path": checkpoint_path,
+            "model": self.native_transformer.report(),
+        }
+
+    def load_native_transformer_artifacts(self, dataset_path: str, checkpoint_path: str) -> dict:
+        """Restore the corpus split and PECP-owned neural checkpoint together."""
+        from .native_model import NativeModelDataset
+        self.native_model_dataset = NativeModelDataset.load(dataset_path)
+        model = self.native_transformer.load_checkpoint(checkpoint_path)
+        return {
+            "status": "restored",
+            "dataset": self.native_model_dataset.report(),
+            "model": model,
+        }
+
     def think_with_native_transformer(
         self, prompt: str, *, context: dict | None = None,
         session_id: str = "default", max_new_tokens: int = 80,
