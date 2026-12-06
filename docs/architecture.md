@@ -1,84 +1,103 @@
-# PECP Architecture — v0.1
+# PECP Integrated Architecture
 
-## 1. Objective
+## 1. Identity and formation
 
-Reduce dependence on full model retraining for every knowledge change by separating three kinds of change:
+**PECP (Perpetual Emergence Control Protocol) is the AI system itself.** It is not a wrapper, scheduler, memory plugin, or governance service around an external AI.
 
-| Change class | Mechanism | Typical cadence |
+PECP was formed by integrating two foundational principles:
+
+- **P.A.E.M. — Perpetual Autonomous Evolution Matrix:** the principle of ongoing emergence: discovering questions, generating hypotheses, exploring possibilities, proposing capability development, and learning from experience.
+- **P.U.C.M. — Perpetual Unified Control Matrix:** the principle of ongoing governance: evaluating evidence, resolving conflicts, enforcing invariants, controlling authority, and deciding which changes may be retained or applied.
+
+These are the integrated origins and governing principles of PECP. Do not model them as two independent AI agents nested inside a PECP container. The unified PECP system itself continuously performs both emergence and governance.
+
+## 2. The continuous PECP cycle
+
+The runtime cycle is:
+
+1. **Observe:** inspect environment inputs, internal state, prior actions, outcomes, memory, and uncertainty.
+2. **Understand:** organize observations into context, entities, relations, temporal episodes, and known limitations.
+3. **Identify needs:** detect contradictions, unanswered questions, capability gaps, prediction errors, and opportunities for learning.
+4. **Emerge:** generate candidate explanations, hypotheses, goals, strategies, and skill-acquisition tasks.
+5. **Evaluate:** test consistency, provenance, falsifiability, expected value, risk, and reversibility.
+6. **Govern:** authorize, defer, quarantine, reject, or roll back a candidate under PECP's integrated constraints.
+7. **Learn:** compare predictions with outcomes; update confidence, retrieval priorities, strategy parameters, and validated memory.
+8. **Integrate:** retain only changes that meet the relevant evidence and acceptance criteria.
+9. **Repeat:** use the updated state to begin another cycle.
+
+A scheduled workflow only triggers execution. It is not itself cognition or learning. A cycle that finds no new justified goal may correctly become idle rather than generate noise.
+
+## 3. Knowledge, experience, skills, and models
+
+These are distinct learning targets and must not be conflated:
+
+| Domain | What PECP must retain | Evidence of actual progress |
 |---|---|---|
-| New facts and references | Versioned evidence store + retrieval | Continuous / event-driven |
-| Task behavior and strategies | Bounded configuration or task adapters | After evaluation |
-| Core model capability / weights | Dedicated training pipeline | Infrequent, when evidence justifies it |
+| Semantic knowledge | Claims, concepts, sources, confidence, version and conflict links | Better factual retrieval and correction |
+| Episodic experience | Context, action, outcome, time/order, and causal relevance | Improved decisions on comparable later episodes |
+| Procedural memory | Executable or operational skills, preconditions, steps, and failure handling | Successful held-out task execution and retention |
+| Causal/world models | Entities, relations, mechanisms, interventions, and uncertainty | Accurate predictions under interventions |
+| Self-model / metacognition | Current capabilities, uncertainty, errors, resource limits, and history | Calibrated predictions about PECP's own performance |
+| Strategy and algorithms | Bounded, versioned policies and selection parameters | Repeatable improvement against frozen baselines |
 
-This separation prevents a common category error: a system can know newly verified information without changing its base-model weights. Retrieval is not equivalent to learning new general reasoning ability, and PECP must report that distinction honestly.
+A memory record is not automatically a learned skill. A generated explanation is not automatically knowledge. A self-model is not proof of consciousness.
 
-## 2. Authority boundaries
+## 4. API independence
 
-### PECP Core
-Owns the mission contract, invariants, policy version, and the rules by which lower layers are allowed to operate. The runtime should load this from a separately protected source and verify its integrity. An ordinary agent process must not have write authority over this source.
+PECP's core runtime must operate without a hosted LLM API. External models can be optional tools, but must not be required for the system to observe, generate bounded hypotheses, evaluate proposals, maintain memory, or run its learning cycle.
 
-### P.A.E.M. — Perpetual Autonomous Evolution Matrix
-May:
-- observe outcomes and propose hypotheses;
-- collect candidate evidence with provenance;
-- propose memory, strategy, or model changes;
-- run experiments in isolated environments;
-- submit evaluation results.
+API-independent operation does not automatically provide broad language understanding. The current internal reasoner is a bounded symbolic/state-gap reasoner. It identifies missing capability areas and creates testable development goals. It does not yet provide general natural-language understanding or human-level reasoning.
 
-May not:
-- approve its own proposals;
-- rewrite PECP Core or its trust roots;
-- directly promote unverified knowledge to trusted memory;
-- deploy model or policy changes to production.
+Future cognition should be expanded through measurable subsystems: structured inference, retrieval and abstraction, episodic sequence learning, causal/interventional reasoning, procedural learning, uncertainty calibration, and environment interaction.
 
-### P.U.C.M. — Perpetual Unified Control Matrix
-Evaluates proposals against mission invariants, provenance requirements, tests, risk limits, and deployment policy. Its decisions are themselves logged and auditable. It cannot rewrite the protected mission contract.
+## 5. Governance and safe self-development
 
-### Human-controlled trust boundary
-High-impact policy changes, trust-root changes, model-weight releases, and recovery from governance failure require an explicitly authorized human release process. No subsystem may grant itself this authority.
+PECP must govern its own development, but unrestricted self-modification is not equivalent to intelligence.
 
-## 3. Continuous update lifecycle
+The internal process may:
+- create and rank reversible learning proposals;
+- run tests in isolated, resource-bounded environments;
+- update versioned knowledge and validated learning state;
+- compare outcomes with predictions;
+- roll back a bounded adaptation when monitoring detects regression.
 
-1. **Observe:** capture a result, new source, correction, or user feedback.
-2. **Quarantine:** store it as a candidate, not as trusted knowledge.
-3. **Validate:** check provenance, freshness, consistency, and evidence quality.
-4. **Evaluate:** run relevant tests and compare against a baseline.
-5. **Authorize:** P.U.C.M. checks policy and release criteria.
-6. **Apply:** promote a versioned knowledge item or bounded strategy change.
-7. **Monitor:** measure retrieval quality, task outcomes, regressions, and drift.
-8. **Revert:** deactivate a promoted version if monitoring detects regression.
+The internal process must not unilaterally:
+- rewrite its trust roots or core governance constraints;
+- grant itself new permissions or credentials;
+- disable audit or rollback mechanisms;
+- promote unsupported facts or skills based only on its own confidence;
+- deploy arbitrary generated code directly to production.
 
-A failed or uncertain stage must not silently advance to the next stage.
+High-impact changes require an external, explicitly authorized release boundary. Governance independence means that proposal generation cannot bypass evaluation; it does not mean the system has an infallible or metaphysically independent conscience.
 
-## 4. Knowledge, behavior, and weights
+## 6. Current reference implementation and limitations
 
-PECP must keep these stores and release paths distinct:
+The current internal runtime:
+- verifies the hash-chained memory journal;
+- observes memory categories and prior cycle events;
+- derives bounded capability-gap goals;
+- submits proposals to deterministic policy checks;
+- stores decisions and cycle outcomes;
+- runs without API credentials.
 
-- **Candidate knowledge:** untrusted, incomplete, or not-yet-reviewed evidence.
-- **Trusted knowledge:** evidence that passed explicit validation; always carries source and version metadata.
-- **Task adaptation:** bounded parameters or strategies with a known scope and rollback point.
-- **Model weights:** immutable in normal operation; updated only through a separate training and release workflow.
+It does **not** yet:
+- understand arbitrary natural language at a general level;
+- learn new executable skills from raw experience;
+- construct validated causal/world models;
+- autonomously modify and deploy its own source code;
+- prove that its reasoning is correct or that it is conscious.
 
-A retrieval system can still return incorrect or stale material. Therefore every knowledge item needs provenance, timestamp, confidence/evidence metadata, and a way to supersede or revoke it.
+These gaps must remain visible in status reports and benchmarks.
 
-## 5. Fail-closed behavior
+## 7. Required evaluation
 
-When provenance is missing, policy evaluation is unavailable, tests are inconclusive, or a required invariant cannot be checked, PECP must defer promotion. It may continue in a read-only or restricted mode where appropriate. “Fail closed” means refusing the risky state transition, not necessarily shutting down every unrelated function.
+Every capability should have a frozen benchmark and report:
+- task success and error rates;
+- held-out generalization and retention;
+- calibration and uncertainty;
+- evidence provenance and contradiction handling;
+- regression and rollback rates;
+- compute, latency, and storage cost;
+- reproducibility across repeated runs.
 
-## 6. Required measurements
-
-- factual freshness and retrieval precision;
-- source coverage and provenance completeness;
-- correction latency;
-- task success and regression rate;
-- false promotion and false rejection rates;
-- policy violations (target: zero observed; not a proof of impossibility);
-- rollback time and recovery success;
-- compute and storage cost per accepted update.
-
-## 7. Non-goals of v0.1
-
-- self-modifying production code;
-- autonomous changes to the mission or trust roots;
-- automatic unrestricted model-weight updates;
-- claims of perfect safety, perfect knowledge, or guaranteed correctness.
+A proposal entering a queue is not a successful learning event. PECP should claim improvement only when a controlled comparison demonstrates it.
