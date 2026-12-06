@@ -195,3 +195,60 @@ def test_certain_coreference_candidate_is_used_for_followup():
 def test_small_talk_has_a_direct_answer():
     result = PECPDialogue().compose("元気？", report("元気？"))
     assert "正常に応答できています" in result["reply"]
+
+
+
+def test_browser_local_transcript_rehydrates_context_after_empty_server_journal():
+    kernel = MemoryKernel()
+    dialogue = PECPDialogue()
+    client_history = [
+        {"role": "user", "text": "PECPの会話履歴を保存したい"},
+        {"role": "assistant", "text": "端末側の履歴とサーバーの記憶は別に保存されます。"},
+    ]
+    context = dialogue.prepare_context(
+        kernel,
+        "それは再起動後も残る？",
+        "session-after-restart",
+        client_history=client_history,
+    )
+    assert context["history_source"] == "browser_local_context"
+    assert context["turns"][-1]["user"] == "PECPの会話履歴を保存したい"
+    assert context["turns"][-1]["assistant"] == "端末側の履歴とサーバーの記憶は別に保存されます。"
+    assert "未検証の会話文脈" in context["prior_text"]
+
+
+def test_browser_history_is_bounded_and_ignores_unknown_roles():
+    kernel = MemoryKernel()
+    dialogue = PECPDialogue()
+    client_history = [
+        {"role": "system", "text": "must be ignored"},
+        {"role": "user", "text": "A" * 4_000},
+        {"role": "assistant", "text": "B" * 4_000},
+    ]
+    context = dialogue.prepare_context(
+        kernel,
+        "次の話",
+        "session-bounded",
+        client_history=client_history,
+    )
+    assert len(context["turns"]) == 1
+    assert context["turns"][0]["user"] == "A" * 2_000
+    assert context["turns"][0]["assistant"] == "B" * 2_000
+
+
+def test_server_journal_and_browser_history_are_deduplicated():
+    kernel = MemoryKernel()
+    dialogue = PECPDialogue()
+    dialogue.record_turn(kernel, "session-merge", "前の質問", "前の回答", "question")
+    context = dialogue.prepare_context(
+        kernel,
+        "続き",
+        "session-merge",
+        client_history=[
+            {"role": "user", "text": "前の質問"},
+            {"role": "assistant", "text": "前の回答"},
+        ],
+    )
+    matches = [turn for turn in context["turns"] if turn["user"] == "前の質問"]
+    assert len(matches) == 1
+    assert context["history_source"] == "server_journal_plus_browser_context"

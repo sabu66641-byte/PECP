@@ -146,6 +146,19 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
             return
         message = body.get("message")
         session_id = body.get("session_id", "web")
+        raw_history = body.get("history", [])
+        client_history = []
+        if isinstance(raw_history, list):
+            for item in raw_history[-16:]:
+                if (
+                    isinstance(item, dict)
+                    and item.get("role") in {"user", "assistant"}
+                    and isinstance(item.get("text"), str)
+                ):
+                    client_history.append({
+                        "role": item["role"],
+                        "text": item["text"][:2_000],
+                    })
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE_CHARS:
             self._send(400, {"error": "message_must_be_1_to_12000_characters"}, "application/json; charset=utf-8")
             return
@@ -155,7 +168,7 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
         try:
             with _RUNTIME_LOCK:
                 runtime = get_runtime()
-                dialogue_context = DIALOGUE.prepare_context(runtime.kernel, message.strip(), session_id)
+                dialogue_context = DIALOGUE.prepare_context(runtime.kernel, message.strip(), session_id, client_history=client_history)
                 report = runtime.think(
                     message.strip(),
                     context={"prior_text": dialogue_context["prior_text"]},

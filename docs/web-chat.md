@@ -21,7 +21,7 @@ Set the following in the host environment:
 
 The server refuses non-loopback binding without `PECP_ACCESS_TOKEN`. The browser asks for the key and keeps it only in the current tab's session storage. Do not commit the key or put it in frontend source code.
 
-Conversation messages are also stored in browser local storage (up to 30 conversations and 80 messages per conversation) and in PECP's append-only journal. Clearing browser history does not clear the server journal.
+Conversation messages are stored in browser local storage (up to 30 conversations and 80 messages per conversation) and in PECP's append-only journal. Each request sends at most the latest 16 local messages (2,000 characters each) so the server can restore same-device conversational context after a Free instance sleeps, restarts, or redeploys. Browser-supplied messages are explicitly marked as unverified context; they are not promoted to trusted facts or evidence. Clearing browser history does not clear the server journal.
 
 A single runtime/journal is shared by all authorized visitors to the same server. Related-conversation retrieval searches that shared journal. This deployment remains intended for one trusted operator, not a multi-user hosted service. Per-user authentication, session ownership checks, and isolated memory partitions are required before inviting unrelated users.
 
