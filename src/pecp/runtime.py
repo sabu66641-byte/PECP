@@ -74,6 +74,7 @@ class PECPRuntime:
         return {
             "model": self.native_language_model.report(),
             "dataset": self.native_model_dataset.report(),
+            "transformer": self.native_transformer.report(),
             "dialogue_integration": "disabled_until_held_out_quality_gates_pass",
         }
 
