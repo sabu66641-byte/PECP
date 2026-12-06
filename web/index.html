@@ -216,7 +216,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),messages:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
  function persistConversations(){try{localStorage.setItem(storageKey,JSON.stringify(conversations.slice(0,30).map(c=>({...c,messages:c.messages.slice(-80)}))))}catch(_){toast("端末の履歴を保存できませんでした。古い会話を削除してください。")}}
  conversations=loadConversations();activeId=conversations[0]?.id||null;
- const newId()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
  function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
  function setConnection(text){$("connection").textContent=text;const online=text==="オンライン"||text==="接続中"||text==="応答中";document.querySelector(".status-dot").classList.toggle("offline",!online)}
