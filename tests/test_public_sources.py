@@ -62,7 +62,7 @@ def test_federated_adapter_reports_partial_provider_failure(monkeypatch):
     monkeypatch.setitem(public_sources.PROVIDERS, "openalex", _fake_provider("openalex"))
     monkeypatch.setitem(public_sources.PROVIDERS, "crossref", broken)
 
-    adapter = FederatedPublicResearchAdapter(providers=("openalex", "crossref"))
+    adapter = FederatedPublicResearchAdapter(providers=("openalex", "crossref"), timeout=4.0)
     sample = adapter.observe({
         "context_condition": {"topic": "continual learning"},
         "action_to_measure": "search_public_research_metadata",
