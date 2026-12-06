@@ -225,7 +225,7 @@ button{color:inherit}
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage(input.value)}});
  $("newChat").onclick=createConversation;
  $("menuButton").onclick=()=>$("sidebar").classList.toggle("open");
- document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>{input.value=b.dataset.prompt;resize();sendMessage(input.value)}));
+ document.addEventListener("click",e=>{const b=e.target.closest("[data-prompt]");if(b){input.value=b.dataset.prompt;resize();sendMessage(input.value)}});
  $("saveToken").onclick=()=>{sessionStorage.setItem(tokenKey,$("accessToken").value);$("authLayer").style.display="none";setConnection("接続確認中");fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(!r.ok)throw 0;setConnection("接続中")}).catch(()=>{$("authLayer").style.display="grid";toast("アクセスキーを確認してください")})};
  if(!sessionStorage.getItem(tokenKey)){fetch("/api/health").then(r=>{if(r.status===401)$("authLayer").style.display="grid";else if(r.ok)setConnection("接続中")}).catch(()=>setConnection("未接続"))}
  else fetch("/api/health",{headers:{"Authorization":"Bearer "+token()}}).then(r=>{if(r.ok)setConnection("接続中");else $("authLayer").style.display="grid"}).catch(()=>setConnection("未接続"));
