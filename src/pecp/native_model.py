@@ -16,7 +16,7 @@ import math
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, Iterable
+from typing import Any
 
 
 _EOS = "\u0003"
@@ -86,18 +86,13 @@ class NativeModelDataset:
         digest = hashlib.sha256(
             (source.strip() + "\0" + normalized).encode("utf-8")
         ).hexdigest()
-        item_id = (document_id or digest[:24]).strip()
-        if not item_id or len(item_id) > 100:
+        if document_id is not None and (
+            not isinstance(document_id, str) or not document_id.strip()
+        ):
             raise ValueError("document_id_must_be_1_to_100_characters")
-        if item_id in self._documents:
-            return {
-                "status": "duplicate",
-                "document_id": item_id,
-                "split": self._documents[item_id].split,
-                "added": False,
-            }
-        if len(self._documents) >= self.max_documents:
-            raise ValueError("dataset_document_limit_reached")
+        item_id = (document_id or digest[:24]).strip()
+        if len(item_id) > 100:
+            raise ValueError("document_id_must_be_1_to_100_characters")
 
         if split is None:
             bucket = int(digest[:8], 16) % 100
@@ -106,6 +101,23 @@ class NativeModelDataset:
             )
         else:
             assigned_split = split
+
+        existing = self._documents.get(item_id)
+        if existing is not None:
+            if (
+                existing.source != source.strip()
+                or existing.text != normalized
+                or existing.split != assigned_split
+            ):
+                raise ValueError("document_id_conflicts_with_existing_content")
+            return {
+                "status": "duplicate",
+                "document_id": item_id,
+                "split": existing.split,
+                "added": False,
+            }
+        if len(self._documents) >= self.max_documents:
+            raise ValueError("dataset_document_limit_reached")
 
         self._documents[item_id] = NativeModelDocument(
             document_id=item_id,
