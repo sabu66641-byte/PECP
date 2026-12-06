@@ -26,11 +26,17 @@ MAX_RESPONSE_BYTES = 2_000_000
 # Process-local pacing for public services with strict shared rate limits.
 _PROVIDER_INTERVALS = {"openalex": 0.2, "crossref": 1.1, "arxiv": 3.1, "github": 6.1}
 _PROVIDER_LAST_REQUEST: dict[str, float] = {}
+_PROVIDER_FAILURES: dict[str, int] = {}
+_PROVIDER_COOLDOWN_UNTIL: dict[str, float] = {}
 _PROVIDER_PACING_LOCK = threading.Lock()
 
 
 class PublicSourceError(RuntimeError):
     """A public metadata provider could not be queried safely."""
+
+    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 def _fetch(url: str, *, accept: str, timeout: float = 8.0) -> bytes:
@@ -44,7 +50,16 @@ def _fetch(url: str, *, accept: str, timeout: float = 8.0) -> bytes:
                 raise PublicSourceError(f"provider_http_{response.status}")
             return data
     except HTTPError as exc:
-        raise PublicSourceError(f"provider_http_{exc.code}") from exc
+        retry_after = None
+        try:
+            retry_after = float(exc.headers.get("Retry-After"))
+        except (TypeError, ValueError):
+            try:
+                reset = float(exc.headers.get("X-RateLimit-Reset"))
+                retry_after = max(0.0, reset - time.time())
+            except (TypeError, ValueError):
+                pass
+        raise PublicSourceError(f"provider_http_{exc.code}", retry_after=retry_after) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise PublicSourceError("provider_network_error:" + type(exc).__name__) from exc
 
@@ -190,6 +205,14 @@ class FederatedPublicResearchAdapter:
         provider_reports: dict[str, dict] = {}
         source_refs: list[str] = []
         for provider in self.providers:
+            now = time.monotonic()
+            cooldown = _PROVIDER_COOLDOWN_UNTIL.get(provider, 0.0)
+            if now < cooldown:
+                provider_reports[provider] = {
+                    "status": "cooldown",
+                    "retry_after_seconds": round(cooldown - now, 2),
+                }
+                continue
             interval = _PROVIDER_INTERVALS.get(provider, 1.0)
             with _PROVIDER_PACING_LOCK:
                 elapsed = time.monotonic() - _PROVIDER_LAST_REQUEST.get(provider, 0.0)
@@ -202,14 +225,26 @@ class FederatedPublicResearchAdapter:
                 url, records = fetcher(query, self.per_provider, self.timeout)
                 records = [row for row in records if row.get("title") and row.get("url")]
                 all_records.extend(records)
+                _PROVIDER_FAILURES.pop(provider, None)
+                _PROVIDER_COOLDOWN_UNTIL.pop(provider, None)
                 provider_reports[provider] = {"status": "ok", "result_count": len(records)}
                 digest = hashlib.sha256((provider + query + observed_at).encode()).hexdigest()[:20]
                 source_refs.append(url + "#pecp_observed_at=" + digest)
                 provider_reports[provider]["query_url"] = url
             except Exception as exc:
+                failures = _PROVIDER_FAILURES.get(provider, 0) + 1
+                _PROVIDER_FAILURES[provider] = failures
+                suggested = getattr(exc, "retry_after", None)
+                delay = (
+                    max(1.0, float(suggested))
+                    if suggested is not None
+                    else min(3600.0, 5.0 * (2 ** min(failures - 1, 8)))
+                )
+                _PROVIDER_COOLDOWN_UNTIL[provider] = time.monotonic() + delay
                 provider_reports[provider] = {
                     "status": "unavailable",
                     "error": type(exc).__name__ + ":" + str(exc)[:160],
+                    "retry_after_seconds": round(delay, 2),
                 }
 
         # Deduplicate by canonical result URL while preserving provider provenance.
