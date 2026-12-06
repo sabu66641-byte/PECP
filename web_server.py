@@ -43,7 +43,7 @@ def get_runtime() -> PECPRuntime:
 class PECPRequestHandler(BaseHTTPRequestHandler):
     server_version = "PECPChat/0.1"
 
-    def _send(self, status: int, payload: dict[str, Any] | bytes, content_type: str) -> None:
+    def _send(self, status: int, payload: dict[str, Any] | bytes, content_type: str, *, head_only: bool = False) -> None:
         body = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -53,7 +53,8 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
-        self.wfile.write(body)
+        if not head_only:
+            self.wfile.write(body)
 
     def _authorized(self) -> bool:
         expected = os.environ.get("PECP_ACCESS_TOKEN", "")
@@ -79,6 +80,45 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
             self._send(200, {"status": "ready", "runtime": "PECP_INTERNAL"}, "application/json; charset=utf-8")
             return
         self._send(404, {"error": "not_found"}, "application/json; charset=utf-8")
+
+    def do_HEAD(self) -> None:
+        """Answer host health probes without sending a response body."""
+        path = urlparse(self.path).path
+        if path == "/":
+            try:
+                body = (WEB_ROOT / "index.html").read_bytes()
+            except OSError:
+                self._send(
+                    500,
+                    {"error": "web_ui_missing"},
+                    "application/json; charset=utf-8",
+                    head_only=True,
+                )
+                return
+            self._send(200, body, "text/html; charset=utf-8", head_only=True)
+            return
+        if path == "/api/health":
+            if not self._authorized():
+                self._send(
+                    401,
+                    {"error": "unauthorized"},
+                    "application/json; charset=utf-8",
+                    head_only=True,
+                )
+                return
+            self._send(
+                200,
+                {"status": "ready", "runtime": "PECP_INTERNAL"},
+                "application/json; charset=utf-8",
+                head_only=True,
+            )
+            return
+        self._send(
+            404,
+            {"error": "not_found"},
+            "application/json; charset=utf-8",
+            head_only=True,
+        )
 
     def do_POST(self) -> None:
         if urlparse(self.path).path != "/api/chat":
