@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import time
+import threading
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -23,8 +24,9 @@ MAX_QUERY_LENGTH = 300
 MAX_RESPONSE_BYTES = 2_000_000
 
 # Process-local pacing for public services with strict shared rate limits.
-_PROVIDER_INTERVALS = {"openalex": 0.2, "crossref": 1.1, "arxiv": 3.1, "github": 1.1}
+_PROVIDER_INTERVALS = {"openalex": 0.2, "crossref": 1.1, "arxiv": 3.1, "github": 6.1}
 _PROVIDER_LAST_REQUEST: dict[str, float] = {}
+_PROVIDER_PACING_LOCK = threading.Lock()
 
 
 class PublicSourceError(RuntimeError):
@@ -90,7 +92,7 @@ def _openalex(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[d
 def _crossref(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[dict]]:
     params = urlencode({"query.bibliographic": query, "rows": limit, "select": "DOI,title,author,published,URL,container-title"})
     url = "https://api.crossref.org/works?" + params
-    payload = json.loads(_fetch(url, accept="application/json"))
+    payload = json.loads(_fetch(url, accept="application/json", timeout=timeout))
     records = []
     for item in payload.get("message", {}).get("items", []):
         date_parts = (item.get("published") or {}).get("date-parts") or []
@@ -189,10 +191,11 @@ class FederatedPublicResearchAdapter:
         source_refs: list[str] = []
         for provider in self.providers:
             interval = _PROVIDER_INTERVALS.get(provider, 1.0)
-            elapsed = time.monotonic() - _PROVIDER_LAST_REQUEST.get(provider, 0.0)
-            if elapsed < interval:
-                time.sleep(interval - elapsed)
-            _PROVIDER_LAST_REQUEST[provider] = time.monotonic()
+            with _PROVIDER_PACING_LOCK:
+                elapsed = time.monotonic() - _PROVIDER_LAST_REQUEST.get(provider, 0.0)
+                if elapsed < interval:
+                    time.sleep(interval - elapsed)
+                _PROVIDER_LAST_REQUEST[provider] = time.monotonic()
             try:
                 fetcher = PROVIDERS[provider]
                 # Each provider applies its own bounded response size and timeout.
