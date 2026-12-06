@@ -47,7 +47,12 @@ class MemoryKernel:
         """Fully verify the journal and refresh its in-process byte-offset index."""
         rows, prev, offsets = [], "0" * 64, [0]
         with self.path.open(encoding="utf-8") as f:
-            for n, line in enumerate(f, 1):
+            n = 0
+            while True:
+                line = f.readline()
+                if not line:
+                    break
+                n += 1
                 if not line.strip():
                     continue
                 try: row = json.loads(line)
