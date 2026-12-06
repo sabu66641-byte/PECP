@@ -1,13 +1,13 @@
-name: PECP Perpetual Self-Development Loop
+name: PECP Periodic Continuity Cycle
 
 on:
   schedule:
-    # Bounded internal cycle; GitHub may delay scheduled runs.
+    # Low-frequency fallback only. Use --continuous on an always-on worker for a persistent process.
     - cron: "17 * * * *"
   workflow_dispatch:
 
 concurrency:
-  group: pecp-perpetual-loop
+  group: pecp-periodic-continuity
   cancel-in-progress: false
 
 permissions:
@@ -32,10 +32,9 @@ jobs:
           python -m pip install -e ".[dev]"
           pytest
           python memory_kernel.py verify
-      - name: Run one API-independent PECP cycle
+      - name: Run one API-independent continuity cycle
         env:
           PECP_MEMORY_PATH: data/pecp_memory.jsonl
-          PECP_MAX_PROPOSALS_PER_RUN: "2"
         run: python pecp_engine.py --once --memory data/pecp_memory.jsonl --max-proposals 2
       - name: Commit PECP's journal
         run: |
@@ -46,5 +45,5 @@ jobs:
             echo "No memory changes; nothing to commit."
             exit 0
           fi
-          git commit -m "chore(pecp): record internal self-development cycle"
+          git commit -m "chore(pecp): record incremental continuity state"
           git push origin HEAD:${{ github.ref_name }}

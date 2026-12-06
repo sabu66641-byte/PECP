@@ -2,62 +2,79 @@
 
 **永久創発統制プロトコル**
 
-PECP is the AI system itself: an integrated protocol that continuously generates questions and hypotheses, evaluates its own proposals, learns from outcomes, and updates its accumulated knowledge and capabilities within explicit constraints.
+PECP is the AI system itself: an integrated protocol that continuously generates questions and hypotheses, evaluates its own proposals, learns from measured outcomes, and updates accumulated knowledge and experience under explicit constraints.
 
-PECP was formed by integrating the principles of **P.A.E.M.** (perpetual emergence) and **P.U.C.M.** (perpetual governance). They describe the two mutually necessary principles that make PECP possible. They are not two standalone agents or nested submodules inside a larger PECP container. In operation, PECP itself keeps creating and governing its own development.
+PECP was formed by integrating the principles of **P.A.E.M.** (perpetual emergence) and **P.U.C.M.** (perpetual governance). They are the mutually necessary foundations that made PECP possible. They are not two standalone agents or nested submodules inside an external AI manager. PECP itself continuously performs emergence and governance.
 
-## Core objective
+## The lifecycle PECP replaces
 
-PECP aims to sustain model-independent development of knowledge, experience, and capabilities:
+A conventional foundation-model development lifecycle commonly separates expensive offline model training from release and later retraining. PECP changes the **knowledge-and-experience update path**:
 
-- Accumulate versioned knowledge with traceable provenance.
-- Record episodes and outcomes so experience can inform later decisions.
-- Develop and evaluate procedural skills rather than merely storing instructions.
-- Generate hypotheses, predictions, and testable goals from observations.
-- Evaluate proposed updates, preserve uncertainty, and prevent unsupported claims from becoming trusted knowledge.
-- Learn from successes, failures, corrections, and regressions.
-- Continue operating without requiring a hosted LLM API.
+| Conventional lifecycle | PECP's incremental path |
+|---|---|
+| Collect a large training corpus | Ingest new observations and measured episodes as they occur |
+| Train or fine-tune model weights | Append versioned memories; update retrieval and measured learning state |
+| Release a model snapshot | Keep the same runtime identity while its approved memory evolves |
+| Knowledge becomes stale | Expire time-sensitive facts and create evidence-backed refresh work |
+| Retrain to refresh the model's learned information | Verify new sources and integrate approved replacement knowledge without retraining model weights |
 
-External language models may be optional tools in future integrations. They are not PECP's identity, source of authority, or runtime prerequisite. Model weights remain separate from the normal continuous knowledge-and-experience update cycle.
+This does **not** claim that PECP has eliminated the need to train neural models for capabilities it does not possess. Its current internal reasoner is symbolic and bounded. PECP still needs richer reasoning, causal modeling, and skill acquisition to demonstrate general intelligence. What this architecture removes is the requirement to rebuild model weights every time already-known information changes.
+
+## Continuous learning path
+
+1. **Observe:** ingest an observation, task context, action, prediction, and outcome.
+2. **Remember:** append the episode to a persistent, hash-chained journal.
+3. **Compare:** measure success and prediction accuracy by task family.
+4. **Emerge:** identify capability gaps, repeated failures, poor calibration, and expired factual knowledge.
+5. **Propose:** generate bounded, falsifiable, reversible learning goals.
+6. **Govern:** evaluate provenance, conflicts, risk, scope, and acceptance criteria.
+7. **Integrate:** retrieve only trusted knowledge; keep raw episodes, hypotheses, and proposals separate from trusted facts.
+8. **Refresh:** expire time-sensitive facts after an independently authorized freshness window, then require fresh evidence and independent attestation for replacement.
+9. **Repeat:** resume from persistent memory after process restarts. An idle cycle is read-only and does not fill the journal with heartbeat noise.
+
+The key difference is **incremental, versioned state evolution**, not periodic replacement of the entire intelligence model.
 
 ## Current implementation
 
-The current branch introduces an API-independent, bounded internal reasoning cycle:
+- API-independent bounded symbolic/state-gap reasoning.
+- Persistent, append-only, SHA-256 hash-chained memory.
+- Episodic records for context, action, outcome, success, and predicted success.
+- Rolling success and prediction-accuracy metrics, including per-task-family breakdowns.
+- Expiry of independently attested, time-sensitive facts; expired facts are excluded from trusted retrieval.
+- Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation.
+- Continuous process mode with graceful SIGINT/SIGTERM handling and exponential backoff for transient I/O failures.
+- Read-only idle polling to avoid unbounded journal growth when there is no new work.
 
-1. Observe the append-only memory journal and prior cycle outcomes.
-2. Build a structured snapshot of knowledge categories and unresolved items.
-3. Identify explicit capability gaps.
-4. Generate a small number of distinct, falsifiable, reversible development goals.
-5. Evaluate each candidate against PECP's deterministic governance rules.
-6. Record the decisions and cycle outcome in the hash-chained journal.
+External language models may be optional tools in future integrations. They are not PECP's identity, authority, or runtime prerequisite. Model weights are not part of the ordinary knowledge-refresh cycle.
 
-This is an inspectable symbolic/state-gap reasoner, **not** a pretrained language model or general-purpose natural-language intelligence. It can generate and govern bounded development tasks, but it does not yet demonstrate broad reasoning, autonomous skill acquisition, causal understanding, or self-modifying production code.
+## Run
 
-## Architecture principles
-
-- **Unified identity:** PECP itself is the AI system that performs emergence and governance.
-- **Integrated origin:** P.A.E.M. and P.U.C.M. are the foundational principles integrated to form PECP, not parent/child runtime modules.
-- **Continuous development:** knowledge, experience, and skills must be separately represented and evaluated.
-- **Independent checks:** generating a proposal does not make it true or trusted.
-- **Bounded self-change:** executable code, credentials, trust roots, and core governance constraints are not writable by the internal reasoner.
-- **Evidence over self-report:** confidence statements and self-descriptions are not evidence of correctness or consciousness.
-- **Honest capability reporting:** queued goals are not completed learning; every capability requires measurable tests.
-
-See [Architecture](docs/architecture.md) and [Chaos–Cosmos research](docs/chaos-cosmos.md).
-
-## Run locally
+Install and test:
 
 ```bash
 python -m pip install -e ".[dev]"
 pytest
+```
+
+Run one cycle:
+
+```bash
 python pecp_engine.py --once
 ```
 
-No API key or external model endpoint is required for the internal cycle.
+Run as a persistent process:
 
-## Status
+```bash
+python pecp_engine.py --continuous --interval 60
+```
 
-The repository is an early reference implementation. It demonstrates a bounded internal goal-generation and governance loop over a persistent journal. It is not yet an autonomous general intelligence, and scheduled execution alone does not prove ongoing learning. Further work is required for robust semantic reasoning, episodic/causal models, tested procedural skill acquisition, and measured adaptation.
+The process resumes from the same journal after a restart. Actual 24/7 availability still depends on a host, durable storage, network access for any external observations, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
+
+See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous-operation.md), and [Chaos–Cosmos research](docs/chaos-cosmos.md).
+
+## Capability boundary
+
+PECP is an early reference implementation, not an autonomous general intelligence. It does not yet demonstrate broad natural-language understanding, validated causal/world models, autonomous acquisition of arbitrary executable skills, self-modifying production code, or consciousness. Appending an episode is not the same as learning a skill; a queued hypothesis is not a fact. Capability improvements must be demonstrated by held-out benchmarks and retained performance.
 
 ## License
 
