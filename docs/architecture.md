@@ -226,6 +226,6 @@ Each `think` cycle now emits a `cognitive_cycle` integration record. It cross-ch
 
 The mathematical extension adds exact rational single-variable linear equation solving. It normalizes both sides into sparse rational polynomials, rejects nonlinear/multivariable equations, classifies identity/no-solution cases, and returns a zero-residual substitution certificate for solved equations.
 
-The reader now reports contextual similarity and semantic relation candidates with explicit ambiguity signals. Memory retrieval includes conceptual candidates and theory candidates but marks them `trusted_fact=false`. Generated creative proposals include alternative explanations and a falsification protocol. The persistent self-state records a compact faculty-state summary.
+The reader now reports contextual similarity and semantic relation candidates with explicit ambiguity signals. Memory retrieval includes conceptual candidates and theory candidates but marks them `trusted_fact=false`. Generated creative proposals include alternative explanations and a falsification protocol. The persistent self-state records a compact faculty-state summary. Expensive episode-wide concept/theory mining runs every fifth turn or on explicit request, and candidate-event retrieval is bounded to the latest 2,000 journal events.
 
 The integration record is a governance and observability layer, not a hidden claim of autonomous general reasoning. All candidate knowledge remains untrusted until independently validated.

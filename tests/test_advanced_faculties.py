@@ -278,3 +278,13 @@ def test_conceptual_memory_retrieval_keeps_candidates_untrusted(tmp_path):
     assert candidate_rows
     assert all(row["trusted_fact"] is False for row in candidate_rows)
 
+
+def test_emergence_analysis_is_scheduled_or_explicit_not_every_turn():
+    runtime = PECPRuntime(":memory:")
+    first = runtime.think("通常の会話を処理します。", session_id="schedule")
+    assert first["six_faculties"]["emergence_expression"]["concept_candidates"]["status"] == "deferred_until_emergence_cycle"
+
+    second = runtime.think("概念化を実行してください。", session_id="schedule")
+    assert second["six_faculties"]["emergence_expression"]["concept_candidates"]["status"] in {
+        "concept_candidates_created", "no_new_concepts"
+    }

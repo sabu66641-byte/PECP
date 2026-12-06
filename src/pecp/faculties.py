@@ -478,7 +478,7 @@ class KnowledgeMemory:
                     "source_refs": episode.get("source_refs", []),
                     "similarity": round(score, 4),
                 })
-        for event in self.kernel.read_events():
+        for event in self.kernel.read_events()[-2_000:]:
             event_type = event.get("event_type")
             payload = event.get("payload", {})
             if event_type not in {"concept_candidate_created", "theory_candidate_created"}:
@@ -786,8 +786,8 @@ class CognitiveArchitecture:
         actions = []
         if understanding.get("ambiguity_report", {}).get("requires_clarification"):
             actions.append({"action": "resolve_reference", "reason": "unresolved_reference_with_weak_context"})
-        if reasoning.get("status") in {"unsupported_or_invalid", "not_applicable"}:
-            actions.append({"action": "decompose_or_clarify_problem", "reason": "no_verified_formal_solution"})
+        if reasoning.get("status") == "unsupported_or_invalid":
+            actions.append({"action": "decompose_or_clarify_problem", "reason": "formal_task_was_not_supported"})
         if reasoning.get("status") == "computed":
             actions.append({"action": "distinguish_computation_from_proof", "reason": "numeric_result_is_not_a_general_proof"})
         if reasoning.get("status") == "proved" and not reasoning.get("verification", {}).get("valid", False):
@@ -799,8 +799,10 @@ class CognitiveArchitecture:
         consistency = self_update.get("consistency", {})
         if not consistency.get("consistent", False):
             actions.append({"action": "halt_state_promotion", "reason": "self_model_consistency_failure"})
+        proof_verified = reasoning.get("status") == "proved" and reasoning.get("verification", {}).get("valid", False)
+        equation_verified = reasoning.get("status") == "solved" and reasoning.get("certificate", {}).get("substitution_residual") == "0"
         faculty = {
-            "thought_reasoning": "verified" if reasoning.get("status") == "proved" and reasoning.get("verification", {}).get("valid") else "bounded_or_unverified",
+            "thought_reasoning": "verified" if proof_verified or equation_verified else "bounded_or_unverified",
             "understanding_reading": understanding.get("status", "unknown"),
             "knowledge_memory": "retrieved" if recalled.get("result_count", 0) else "no_relevant_recall",
             "emergence_expression": "candidate_generated" if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories") else "no_candidate",
@@ -844,8 +846,17 @@ class CognitiveArchitecture:
             expression = re.sub(r"^(論理[:：]|logic:)\s*", "", text, flags=re.IGNORECASE)
             reasoning = self.reasoner.truth_table(expression)
         ideas = self.creativity.generate(text, understanding, recalled)
-        concept_candidates = self.concept_engine.discover()
-        theory_candidates = self.concept_engine.theorize()
+        emergence_markers = ("概念化", "理論化", "仮説を生成", "創発を実行", "discover concepts", "generate theories", "theorize")
+        turn_count = context_state.get("turn_count", len(context_state.get("messages", [])))
+        emergence_due = any(marker in lower for marker in emergence_markers) or (turn_count > 0 and turn_count % 5 == 0)
+        concept_candidates = (
+            self.concept_engine.discover()
+            if emergence_due else {"status": "deferred_until_emergence_cycle", "concepts": []}
+        )
+        theory_candidates = (
+            self.concept_engine.theorize()
+            if emergence_due else {"status": "deferred_until_emergence_cycle", "theories": []}
+        )
         meta = self.governance.estimate_confidence(
             evidence_refs=[
                 ref for item in recalled.get("results", [])

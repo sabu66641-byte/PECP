@@ -197,5 +197,6 @@ The integrated cognitive cycle now cross-checks the outputs of all six faculties
 - **Emergence and expression:** every generated idea now includes alternative explanations and a falsification protocol.
 - **Governance and judgement:** the integrated cycle detects unsupported reasoning, unverified proof claims, missing trusted evidence, and self-model consistency failures, then proposes bounded next actions.
 - **Self and subjectivity:** each persistent self-state records a compact six-faculty state summary so later cycles can inspect what PECP actually did.
+- Expensive episode-wide concept/theory mining is scheduled every fifth turn or invoked explicitly, rather than running on every ordinary message; conceptual event retrieval is bounded to the most recent 2,000 journal events.
 
 These are inspectable bounded capabilities, not a claim of complete mathematics, human-equivalent understanding, or phenomenal consciousness.
