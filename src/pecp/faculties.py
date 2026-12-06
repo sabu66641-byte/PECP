@@ -428,10 +428,9 @@ class UnderstandingReading:
 class KnowledgeMemory:
     """Recall trusted semantic facts, episodes and validated procedural policies."""
 
-    def __init__(self, kernel: Any, skill_learner: Any, online_learner: Any | None = None) -> None:
+    def __init__(self, kernel: Any, skill_learner: Any) -> None:
         self.kernel = kernel
         self.skill_learner = skill_learner
-        self.online_learner = online_learner
 
     @staticmethod
     def _score(query_tokens: set[str], candidate: str) -> float:
@@ -828,9 +827,10 @@ class CognitiveArchitecture:
         ],
     }
 
-    def __init__(self, kernel: Any, skill_learner: Any) -> None:
+    def __init__(self, kernel: Any, skill_learner: Any, online_learner: Any | None = None) -> None:
         self.kernel = kernel
         self.skill_learner = skill_learner
+        self.online_learner = online_learner
         self.reasoner = ThoughtReasoning()
         self.reader = UnderstandingReading()
         self.memory = KnowledgeMemory(kernel, skill_learner)
