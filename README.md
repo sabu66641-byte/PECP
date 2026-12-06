@@ -200,3 +200,25 @@ The integrated cognitive cycle now cross-checks the outputs of all six faculties
 - Expensive episode-wide concept/theory mining is scheduled every fifth turn or invoked explicitly, rather than running on every ordinary message; conceptual event retrieval is bounded to the most recent 2,000 journal events.
 
 These are inspectable bounded capabilities, not a claim of complete mathematics, human-equivalent understanding, or phenomenal consciousness.
+
+
+## Six-faculty frontier upgrade
+
+The mathematical kernel now includes bounded goal-directed proof synthesis for a restricted
+intuitionistic propositional and polynomial-equality fragment. A generated proof is accepted
+only after the independent proof checker reconstructs its conclusion. Search limits, unsupported
+formula classes, and exhausted search budgets are reported separately.
+
+The reader ranks possible antecedents using recency, repeated mentions, and active-goal
+alignment. These are transparent salience features, not semantic certainty; ambiguous
+references remain flagged for confirmation. Memory retrieval combines cosine overlap with
+query-term coverage and keeps relevance ranking separate from epistemic trust. Creative
+generation explores diversified feature pairs and attaches alternative explanations,
+discriminating tests, and explicit falsification conditions. Governance reports a Pareto
+frontier alongside its default scalar selection.
+
+The public runtime method PECPRuntime.run_capability_assessment() runs an isolated,
+deterministic regression suite across all six faculties. The report is persisted in the
+operational self-model and used to identify the lowest-scoring faculty as a future development
+priority. Its values are internal probe pass rates, not external benchmark rankings or claims
+about general intelligence.

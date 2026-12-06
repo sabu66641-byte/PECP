@@ -434,10 +434,14 @@ class KnowledgeMemory:
 
     @staticmethod
     def _score(query_tokens: set[str], candidate: str) -> float:
+        """Hybrid lexical relevance: cosine overlap plus query-term coverage."""
         candidate_tokens = set(_tokens(candidate))
         if not query_tokens or not candidate_tokens:
             return 0.0
-        return len(query_tokens.intersection(candidate_tokens)) / math.sqrt(len(query_tokens) * len(candidate_tokens))
+        overlap = len(query_tokens.intersection(candidate_tokens))
+        cosine = overlap / math.sqrt(len(query_tokens) * len(candidate_tokens))
+        coverage = overlap / len(query_tokens)
+        return round(0.55 * cosine + 0.45 * coverage, 8)
 
     def retrieve(self, query: str, *, limit: int = 8) -> dict:
         if not 1 <= limit <= 50:
@@ -521,6 +525,8 @@ class KnowledgeMemory:
             "memory_sources": ["trusted_semantic", "episodic", "validated_procedural", "candidate_concept", "candidate_theory"],
             "candidate_knowledge_kept_untrusted": True,
             "untrusted_observations_promoted": False,
+            "retrieval_method": "coverage_weighted_cosine_v2",
+            "epistemic_rank_is_separate_from_relevance": True,
         }
 
 
@@ -540,40 +546,83 @@ class CreativeExpression:
         terms = [item["term"] for item in understanding.get("key_terms", [])]
         if not terms:
             terms = list(dict.fromkeys(_tokens(prompt)))
+        memory_types = []
         for item in memories.get("results", []):
-            if item.get("task_family") and item["task_family"] not in terms:
-                terms.append(item["task_family"])
-        unique = list(dict.fromkeys(terms))[:8]
+            memory_types.append(str(item.get("memory_type", "unknown")))
+            if item.get("task_family"):
+                terms.extend(_tokens(str(item["task_family"])))
+            if item.get("memory_type") in {"candidate_concept", "candidate_theory"}:
+                # Candidate memories inspire questions, but are not evidence.
+                terms.extend(_tokens(str(item.get("content", ""))))
+        unique = list(dict.fromkeys(term for term in terms if len(str(term)) >= 2))[:12]
+        if not unique:
+            return {
+                "status": "insufficient_input",
+                "ideas": [],
+                "novelty_basis": "no usable input features",
+                "factual_claims_added": 0,
+            }
+
+        pairs = list(itertools.combinations(unique, 2))
+        if not pairs:
+            pairs = [(unique[0], "independent_baseline")]
+        count = min(limit, max(len(self.TEMPLATES), min(len(pairs), limit)))
         candidates = []
-        if unique:
-            for index, template in enumerate(self.TEMPLATES):
-                a = unique[index % len(unique)]
-                b = unique[(index + 1) % len(unique)] if len(unique) > 1 else "an independent model"
-                c = unique[(index + 2) % len(unique)] if len(unique) > 2 else "the observed outcome"
-                label, pattern = template
-                text = pattern.format(a=a, b=b, c=c)
-                idea_id = _fingerprint({"prompt": prompt, "label": label, "text": text})[:20]
-                candidates.append({
-                    "idea_id": idea_id,
-                    "type": label,
-                    "proposal": text,
-                    "test": "Define a measurable prediction, search for a counterexample, and compare against a baseline.",
-                    "epistemic_status": "unverified_hypothesis",
-                    "alternative_explanations": [
-                        "The observed relationship may be coincidental.",
-                        "A hidden variable may explain the pattern.",
-                    ],
-                    "falsification_protocol": [
-                        "State a measurable prediction before testing.",
-                        "Compare against a frozen baseline.",
-                        "Search for a counterexample and record failed predictions.",
-                    ],
-                })
+        seen = set()
+        for index in range(count):
+            left, right = pairs[index % len(pairs)]
+            third = unique[(index + 2) % len(unique)] if len(unique) > 2 else "the observed outcome"
+            label, pattern = self.TEMPLATES[index % len(self.TEMPLATES)]
+            proposal = pattern.format(a=left, b=right, c=third)
+            identity = _fingerprint({
+                "prompt": prompt,
+                "type": label,
+                "terms": [left, right, third],
+                "proposal": proposal,
+            })[:20]
+            if identity in seen:
+                continue
+            seen.add(identity)
+            candidates.append({
+                "idea_id": identity,
+                "type": label,
+                "proposal": proposal,
+                "basis_terms": [left, right, third],
+                "basis_status": "input_feature_combination_not_validated_semantics",
+                "test": (
+                    "Pre-register a measurable prediction, compare with a frozen baseline, "
+                    "control plausible confounders, and search for a counterexample."
+                ),
+                "discriminating_test": {
+                    "intervention": f"Change one measurable factor associated with '{left}' while holding '{right}' as constant as practical.",
+                    "comparison": "Compare the intervention group with a matched baseline.",
+                    "falsifier": "The predicted difference is absent, reverses, or is explained by a controlled confounder.",
+                },
+                "epistemic_status": "unverified_hypothesis",
+                "alternative_explanations": [
+                    "The observed association may be coincidental.",
+                    "A hidden or unmeasured variable may explain the pattern.",
+                    "The direction of influence may be reversed.",
+                ],
+                "falsification_protocol": [
+                    "State the prediction and failure threshold before observing the result.",
+                    "Use a frozen baseline and a held-out evaluation set.",
+                    "Control plausible confounders and record exclusions.",
+                    "Search for counterexamples and preserve failed predictions.",
+                ],
+                "source_memory_types": sorted(set(memory_types)),
+            })
         return {
             "status": "generated" if candidates else "insufficient_input",
             "ideas": candidates[:limit],
-            "novelty_basis": "distinct structured combinations within this call; global novelty is not proven",
+            "candidate_diversity": {
+                "unique_idea_count": len(candidates),
+                "distinct_templates": len({item["type"] for item in candidates}),
+                "pairwise_feature_combinations_available": len(pairs),
+            },
+            "novelty_basis": "diversified deterministic combinations; global novelty and explanatory value are not established",
             "factual_claims_added": 0,
+            "promotion_policy": "Generated candidates remain unverified until independent evaluation.",
         }
 
 
@@ -617,21 +666,31 @@ class GovernanceMetacognition:
 
     @staticmethod
     def decide(options: list[dict], *, minimum_score: float = 0.5) -> dict:
-        if not 0.0 <= minimum_score <= 1.0:
+        if (
+            isinstance(minimum_score, bool)
+            or not isinstance(minimum_score, (int, float))
+            or not math.isfinite(float(minimum_score))
+            or not 0.0 <= float(minimum_score) <= 1.0
+        ):
             raise ValueError("minimum_score must be between 0 and 1")
+        minimum_score = float(minimum_score)
         evaluated = []
-        for option in options[:100]:
+        for index, option in enumerate(options[:100]):
             if not isinstance(option, dict):
                 continue
             violations = list(option.get("governance_violations", []))
             if violations:
                 evaluated.append({"option": option, "status": "rejected", "reasons": violations})
                 continue
-            utility = float(option.get("utility", 0.0))
-            risk = float(option.get("risk", 0.0))
-            evidence = float(option.get("evidence", 0.0))
-            reversible = bool(option.get("reversible", False))
-            if not all(math.isfinite(value) and 0 <= value <= 1 for value in (utility, risk, evidence)):
+            try:
+                utility = float(option.get("utility", 0.0))
+                risk = float(option.get("risk", 0.0))
+                evidence = float(option.get("evidence", 0.0))
+                reversible = bool(option.get("reversible", False))
+            except (TypeError, ValueError, OverflowError):
+                evaluated.append({"option": option, "status": "rejected", "reasons": ["invalid_score_range"]})
+                continue
+            if any(not math.isfinite(value) or not 0 <= value <= 1 for value in (utility, risk, evidence)):
                 evaluated.append({"option": option, "status": "rejected", "reasons": ["invalid_score_range"]})
                 continue
             score = 0.45 * utility + 0.30 * evidence + 0.15 * float(reversible) - 0.35 * risk
@@ -639,15 +698,38 @@ class GovernanceMetacognition:
                 "option": option,
                 "status": "eligible" if score >= minimum_score else "deferred",
                 "score": round(score, 4),
+                "pareto_vector": [utility, evidence, float(reversible), 1.0 - risk],
                 "reasons": [],
+                "input_index": index,
             })
         eligible = [item for item in evaluated if item["status"] == "eligible"]
+
+        def dominates(left: dict, right: dict) -> bool:
+            a = left["pareto_vector"]
+            b = right["pareto_vector"]
+            return all(x >= y for x, y in zip(a, b)) and any(x > y for x, y in zip(a, b))
+
+        frontier = [
+            item for item in eligible
+            if not any(other is not item and dominates(other, item) for other in eligible)
+        ]
+        frontier.sort(key=lambda item: (-item["score"], item["input_index"]))
         eligible.sort(key=lambda item: (-item["score"], str(item["option"].get("id", ""))))
         return {
             "status": "selected" if eligible else "deferred",
             "selected": eligible[0] if eligible else None,
             "evaluations": evaluated,
+            "pareto_frontier": [
+                {
+                    "id": item["option"].get("id", f"option_{item['input_index']}"),
+                    "score": item["score"],
+                    "vector": item["pareto_vector"],
+                }
+                for item in frontier
+            ],
+            "selection_method": "weighted_utility_with_pareto_visibility",
             "hard_constraint_precedence": True,
+            "tradeoff_policy": "Pareto-incomparable options remain visible; scalar score only selects the default candidate.",
         }
 
 
@@ -715,29 +797,29 @@ class CognitiveArchitecture:
     FACULTIES = {
         "thought_reasoning": [
             "bounded arithmetic", "exact rational linear equation solving",
-            "propositional truth tables", "proof checking", "forward inference",
+            "propositional truth tables", "independent proof checking", "bounded goal-directed proof synthesis", "forward inference",
             "dependency planning", "problem decomposition",
         ],
         "understanding_reading": [
             "text segmentation", "extractive summarization", "context similarity scoring",
-            "semantic relation hypotheses", "ambiguity detection", "abstraction cues",
+            "semantic relation hypotheses", "salience-ranked coreference candidates", "ambiguity detection", "abstraction cues",
             "tentative perspective appraisal",
         ],
         "knowledge_memory": [
             "trusted semantic recall", "episodic recall", "validated procedural recall",
-            "candidate concept/theory retrieval", "provenance-aware retrieval",
+            "candidate concept/theory retrieval", "coverage-weighted hybrid retrieval", "provenance-aware retrieval",
         ],
         "emergence_expression": [
             "testable reframings", "analogy proposals", "hypothesis combinations",
-            "alternative explanations", "explicit falsification protocols", "structured expression",
+            "alternative explanations", "diversified combinatorial hypotheses", "discriminating falsification protocols", "structured expression",
         ],
         "governance_judgement": [
             "uncertainty estimation", "evidence coverage", "cross-faculty consistency audit",
-            "bounded next-action selection", "hard-constraint decisions", "held-out performance awareness",
+            "bounded next-action selection", "Pareto frontier analysis", "hard-constraint decisions", "held-out performance awareness",
         ],
         "self_subjectivity": [
             "persistent operational identity", "six-faculty state continuity",
-            "capability self-model", "mission-relative stance", "bounded affect appraisal",
+            "capability self-model", "persistent six-faculty regression assessment", "mission-relative stance", "bounded affect appraisal",
         ],
     }
 
@@ -799,6 +881,25 @@ class CognitiveArchitecture:
         consistency = self_update.get("consistency", {})
         if not consistency.get("consistent", False):
             actions.append({"action": "halt_state_promotion", "reason": "self_model_consistency_failure"})
+        faculty_state = self_update.get("model", {}).get("state", {}).get("faculty_state", {})
+        assessment = faculty_state.get("assessment", {}) if isinstance(faculty_state, dict) else {}
+        scores = assessment.get("scores", {}) if isinstance(assessment, dict) else {}
+        if isinstance(scores, dict) and scores:
+            ranked = sorted(
+                (
+                    (name, value.get("score", 0.0))
+                    for name, value in scores.items()
+                    if isinstance(value, dict)
+                ),
+                key=lambda item: (item[1], item[0]),
+            )
+            if ranked:
+                actions.append({
+                    "action": "prioritize_measured_capability_gap",
+                    "faculty": ranked[0][0],
+                    "measured_probe_score": ranked[0][1],
+                    "reason": "lowest_score_in_internal_regression_suite",
+                })
         proof_verified = reasoning.get("status") == "proved" and reasoning.get("verification", {}).get("valid", False)
         equation_verified = reasoning.get("status") == "solved" and reasoning.get("certificate", {}).get("substitution_residual") == "0"
         faculty = {
@@ -865,6 +966,17 @@ class CognitiveArchitecture:
             sample_count=recalled.get("result_count", 0),
         )
         perspective_appraisal = self.self_model.appraise_other_perspective(text)
+        previous_faculty_state = self.persistent_self.latest().get("state", {}).get("faculty_state", {})
+        current_faculty_state = {
+            "reasoning_status": reasoning.get("status"),
+            "reading_status": understanding.get("status"),
+            "retrieval_count": recalled.get("result_count", 0),
+            "generated_idea_count": len(ideas.get("ideas", [])),
+            "concept_candidate_count": len(concept_candidates.get("concepts", [])),
+            "theory_candidate_count": len(theory_candidates.get("theories", [])),
+        }
+        if isinstance(previous_faculty_state, dict) and "assessment" in previous_faculty_state:
+            current_faculty_state["assessment"] = previous_faculty_state["assessment"]
         self_update = self.persistent_self.update({
             "current_focus": text[:240],
             "current_objective": context_state["active_goals"][-1] if context_state["active_goals"] else "understand_current_input",
@@ -877,14 +989,7 @@ class CognitiveArchitecture:
                 "memory_result_count": recalled.get("result_count", 0),
             },
             "affect_appraisal": perspective_appraisal,
-            "faculty_state": {
-                "reasoning_status": reasoning.get("status"),
-                "reading_status": understanding.get("status"),
-                "retrieval_count": recalled.get("result_count", 0),
-                "generated_idea_count": len(ideas.get("ideas", [])),
-                "concept_candidate_count": len(concept_candidates.get("concepts", [])),
-                "theory_candidate_count": len(theory_candidates.get("theories", [])),
-            },
+            "faculty_state": current_faculty_state,
             "last_observation": {
                 "session_id": session_id,
                 "intent": context_state["current_message"]["intent"],

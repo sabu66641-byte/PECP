@@ -288,3 +288,47 @@ def test_emergence_analysis_is_scheduled_or_explicit_not_every_turn():
     assert second["six_faculties"]["emergence_expression"]["concept_candidates"]["status"] in {
         "concept_candidates_created", "no_new_concepts"
     }
+
+
+def test_bounded_goal_directed_proof_search_synthesizes_and_verifies_proofs():
+    runtime = PECPRuntime(":memory:")
+    p = {"op": "atom", "name": "P", "args": []}
+    q = {"op": "atom", "name": "Q", "args": []}
+
+    identity = runtime.prove_goal({"op": "implies", "left": p, "right": p})
+    assert identity["status"] == "proved"
+    assert identity["verification"]["valid"] is True
+
+    modus_ponens = runtime.prove_goal(
+        q,
+        [{"op": "implies", "left": p, "right": q}, p],
+    )
+    assert modus_ponens["status"] == "proved"
+    assert runtime.verify_proof(
+        modus_ponens["proof"],
+        [{"op": "implies", "left": p, "right": q}, p],
+    )["valid"] is True
+
+    conjunct = runtime.prove_goal({"op": "and", "args": [p, q]}, [p, q])
+    assert conjunct["status"] == "proved"
+
+    unsupported = runtime.prove_goal(
+        {
+            "op": "forall",
+            "var": "x",
+            "domain": "nat",
+            "body": {"op": "eq", "left": "x", "right": "x"},
+        }
+    )
+    assert unsupported["status"] == "not_proved"
+
+
+def test_proof_search_reports_budget_exhaustion_without_claiming_failure():
+    runtime = PECPRuntime(":memory:")
+    p = {"op": "atom", "name": "P", "args": []}
+    bounded = runtime.prove_goal(
+        {"op": "implies", "left": p, "right": p},
+        max_nodes=1,
+    )
+    assert bounded["status"] == "bounded_out"
+    assert bounded["proof"] is None
