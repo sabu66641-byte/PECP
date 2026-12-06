@@ -177,7 +177,8 @@ def test_continuous_runner_applies_backoff_to_transient_io_errors():
         def __init__(self):
             self.calls = 0
 
-        def run_once(self):
+        def run_once(self, max_proposals=2):
+            assert max_proposals == 2
             self.calls += 1
             if self.calls == 1:
                 raise OSError("temporary storage interruption")

@@ -42,7 +42,11 @@ def main() -> int:
 
             signal.signal(signal.SIGINT, request_stop)
             signal.signal(signal.SIGTERM, request_stop)
-            runner = ContinuousRunner(runtime, interval_seconds=args.interval)
+            runner = ContinuousRunner(
+                runtime,
+                interval_seconds=args.interval,
+                max_proposals=args.max_proposals,
+            )
 
             def on_error(exc: Exception, delay: float) -> None:
                 print(

@@ -241,7 +241,10 @@ class ContinuousRunner:
         *,
         interval_seconds: float = 60.0,
         max_backoff_seconds: float = 900.0,
+        max_proposals: int = 2,
     ) -> None:
+        if not 1 <= max_proposals <= 3:
+            raise ValueError("max_proposals must be between 1 and 3")
         if not 1.0 <= interval_seconds <= 86_400.0:
             raise ValueError("interval_seconds must be between 1 and 86400")
         if not interval_seconds <= max_backoff_seconds <= 86_400.0:
@@ -249,6 +252,7 @@ class ContinuousRunner:
         self.runtime = runtime
         self.interval_seconds = float(interval_seconds)
         self.max_backoff_seconds = float(max_backoff_seconds)
+        self.max_proposals = max_proposals
 
     def run(
         self,
@@ -267,7 +271,7 @@ class ContinuousRunner:
 
         while stop_event is None or not stop_event.is_set():
             try:
-                report = self.runtime.run_once()
+                report = self.runtime.run_once(max_proposals=self.max_proposals)
             except (OSError, TimeoutError) as exc:
                 consecutive_failures += 1
                 last_error = f"{type(exc).__name__}: {exc}"
