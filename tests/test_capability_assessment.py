@@ -20,6 +20,12 @@ def test_six_faculty_assessment_runs_in_isolation_and_persists_scores(tmp_path):
     assert 0 <= report["overall"]["score"] <= 1
     assert report["persistence"]["self_model_consistent"] is True
 
+    assert report["overall"]["passed"] == report["overall"]["attempted"]
+    assert all(
+        item["passed"] == item["attempted"]
+        for item in report["faculties"].values()
+    )
+
     state = runtime.inspect_self_model()["internal_state"]["faculty_state"]
     assert state["assessment"]["suite"] == report["suite"]
     assert set(state["assessment"]["scores"]) == expected
