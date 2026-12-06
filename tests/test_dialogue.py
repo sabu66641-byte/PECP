@@ -153,7 +153,7 @@ def test_cross_session_related_history_is_found_but_not_used_as_fact():
     assert context["related_conversations"]
     result = dialogue.compose("PECPの会話履歴を永続保存する方法", report("PECPの会話履歴を永続保存する方法"), context)
     assert result["details"]["related_conversation_count"] == 1
-    assert "事実の根拠にはできません" in result["reply"]
+    assert "事実の根拠としては扱っていません" in result["reply"]
 
 
 def test_correction_updates_the_current_conversation_assumption():
