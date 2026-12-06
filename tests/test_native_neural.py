@@ -134,6 +134,13 @@ def test_transformer_generation_is_bounded_and_checkpoint_round_trips(tmp_path):
         "PECP", max_new_tokens=5, temperature=0.8, top_k=8, seed=4
     )
     assert again["text"] == generated["text"]
+    previous_steps = restored.training_state["global_step"]
+    resumed = restored.fit(
+        make_dataset(), epochs=1, batch_size=2, max_steps=1,
+        seed=4, max_examples_per_epoch=4, resume=True,
+    )
+    assert resumed["training_state"]["global_step"] > previous_steps
+    assert resumed["tokenizer"]["status"] == "reused_existing_tokenizer"
 
 
 def test_transformer_refuses_training_without_training_partition():
