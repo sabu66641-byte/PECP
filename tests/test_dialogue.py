@@ -73,7 +73,8 @@ def test_followup_response_uses_previous_turn_and_asks_one_targeted_question():
     result = dialogue.compose("それを詳しく", report("それを詳しく"), context)
     assert "永続メモリの構造" in result["reply"]
     assert "追記型ジャーナル" in result["reply"]
-    assert "どの部分" in result["reply"]
+    assert "どの部分を詳しく扱うか" not in result["reply"]
+    assert "永続メモリ" in result["reply"]
     assert result["details"]["confidence"]["basis"]
 
 
@@ -82,7 +83,7 @@ def test_multi_condition_request_is_decomposed_without_claiming_validation():
     result = PECPDialogue().compose(prompt, report(prompt))
     assert "1. 次を実装してください。" in result["reply"]
     assert "会話履歴を保存する" in result["reply"]
-    assert "実行可能性の検証はまだ行っていません" in result["reply"]
+    assert "実行可能性" in result["reply"] and "検証していません" in result["reply"]
     assert result["details"]["confidence"]["level"] == "medium"
 
 
@@ -115,14 +116,14 @@ def test_unverified_candidate_memory_is_not_treated_as_evidence():
 def test_verified_formal_result_is_reported_with_verification_status():
     reasoning = {"status": "proved", "value": "P -> P", "verification": {"valid": True}}
     result = PECPDialogue().compose("証明してください", report("証明してください", reasoning=reasoning))
-    assert "証明の独立検証: 有効" in result["reply"]
+    assert "独立検証: 有効" in result["reply"]
     assert result["details"]["confidence"]["verified"] is True
 
 
 def test_summary_response_is_extractive_and_discloses_method():
     prompt = "次の文章を要約して: PECPは会話履歴を保存します。履歴は次の回答に利用されます。根拠がない場合は回答を保留します。"
     result = PECPDialogue().compose(prompt, report(prompt))
-    assert "要点は次のとおり" in result["reply"]
+    assert "要点は次のとおり" not in result["reply"]
     assert "PECPは会話履歴を保存します" in result["reply"]
     assert "新しい事実は追加していません" in result["details"]["confidence"]["basis"]
 
@@ -131,7 +132,7 @@ def test_rewrite_response_does_not_claim_semantic_or_fact_checking():
     prompt = "文章を推敲して: これは  テスト です。。"
     result = PECPDialogue().compose(prompt, report(prompt))
     assert "これは テスト です。" in result["reply"]
-    assert "事実確認は行っていません" in result["reply"]
+    assert result["reply"].startswith("これは テスト です。")
     assert result["details"]["confidence"]["verified"] is False
 
 
@@ -152,4 +153,45 @@ def test_cross_session_related_history_is_found_but_not_used_as_fact():
     assert context["related_conversations"]
     result = dialogue.compose("PECPの会話履歴を永続保存する方法", report("PECPの会話履歴を永続保存する方法"), context)
     assert result["details"]["related_conversation_count"] == 1
-    assert "根拠としては扱っていません" in result["reply"] or "確認できません" in result["reply"]
+    assert "事実の根拠としては扱っていません" in result["reply"]
+
+
+def test_correction_updates_the_current_conversation_assumption():
+    dialogue = PECPDialogue()
+    previous = {"user": "Aの話", "assistant": "Aとして理解しました。"}
+    result = dialogue.compose(
+        "いや、Bの話です。",
+        report("いや、Bの話です。"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert "Bの話です" in result["reply"]
+    assert "取り違えていました" in result["reply"]
+
+
+def test_acknowledgement_does_not_trigger_an_unnecessary_followup_question():
+    result = PECPDialogue().compose("なるほど", report("なるほど"))
+    assert result["reply"] in {"わかりました。", "了解しました。"}
+    assert "何について" not in result["reply"]
+
+
+def test_certain_coreference_candidate_is_used_for_followup():
+    previous = {"user": "PECPの会話履歴について", "assistant": "履歴を検索して文脈を引き継ぎます。"}
+    report_data = report("それをもっと詳しく")
+    report_data["six_faculties"]["understanding_reading"]["persistent_context"] = {
+        "coreference_hypothesis": {
+            "selected_candidate": "会話履歴",
+            "candidate_details": [{"term": "会話履歴", "ranking_strength": 0.95}],
+        }
+    }
+    result = PECPDialogue().compose(
+        "それをもっと詳しく",
+        report_data,
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert "会話履歴" in result["reply"]
+    assert "どの部分を詳しく扱うか" not in result["reply"]
+
+
+def test_small_talk_has_a_direct_answer():
+    result = PECPDialogue().compose("元気？", report("元気？"))
+    assert "正常に応答できています" in result["reply"]

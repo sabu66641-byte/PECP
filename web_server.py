@@ -25,10 +25,12 @@ import sys
 sys.path.insert(0, str(ROOT / "src"))
 from pecp.runtime import PECPRuntime  # noqa: E402
 from pecp.dialogue import PECPDialogue  # noqa: E402
+from pecp.language_generation import OptionalLanguageRealizer  # noqa: E402
 
 MEMORY_PATH = os.environ.get("PECP_MEMORY_PATH", str(ROOT / "data" / "pecp_memory.jsonl"))
 RUNTIME: PECPRuntime | None = None
 DIALOGUE = PECPDialogue()
+LANGUAGE_REALIZER = OptionalLanguageRealizer()
 
 
 def get_runtime() -> PECPRuntime:
@@ -77,7 +79,7 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._send(401, {"error": "unauthorized"}, "application/json; charset=utf-8")
                 return
-            self._send(200, {"status": "ready", "runtime": "PECP_INTERNAL"}, "application/json; charset=utf-8")
+            self._send(200, {"status": "ready", "runtime": "PECP_INTERNAL", "language_generation": "external_surface_realizer" if LANGUAGE_REALIZER.enabled else "native_fallback"}, "application/json; charset=utf-8")
             return
         self._send(404, {"error": "not_found"}, "application/json; charset=utf-8")
 
@@ -160,6 +162,7 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
                     session_id=session_id,
                 )
                 payload = DIALOGUE.compose(message.strip(), report, dialogue_context)
+                payload = LANGUAGE_REALIZER.realize(message.strip(), dialogue_context, payload)
                 DIALOGUE.record_turn(
                     runtime.kernel, session_id, message.strip(), payload["reply"],
                     payload["details"].get("intent", "unknown"),

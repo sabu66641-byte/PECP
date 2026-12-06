@@ -108,6 +108,10 @@ def _intent(prompt: str) -> str:
         return "greeting"
     if any(x in source for x in ("ありがとう", "助かった", "感謝")):
         return "thanks"
+    if re.match(r"^(いや|違う|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
+        return "correction"
+    if re.fullmatch(r"(そう|そうだね|そうですね|なるほど|うん|はい|わかった|分かった|了解|ok|okay)[！!。．\s]*", lower):
+        return "acknowledgement"
     if any(x in source for x in ("要約", "まとめて", "要点を", "短くして")):
         return "summarize"
     if any(x in source for x in ("推敲", "校正", "添削", "言い換え", "書き直", "自然な文章に")):
@@ -120,14 +124,17 @@ def _intent(prompt: str) -> str:
         return "organize"
     if any(x in source for x in ("比較", "違い", "どちらが", "どっちが")):
         return "compare"
-    if any(x in source for x in ("詳しく", "もっと", "続けて", "その続き", "それは", "これは", "なぜそう")) and len(source) <= 100:
+    if any(x in source for x in ("詳しく", "もっと", "具体的に説明", "掘り下げ", "続けて", "その続き", "それは", "それを", "これを", "これは", "なぜそう")) and len(source) <= 160:
         return "follow_up"
     if source.count("\n") >= 2 or sum(source.count(mark) for mark in ("条件", "ただし", "必須", "優先", "なお")) >= 2:
         return "multi_condition"
+    if any(x in source for x in ("元気？", "元気ですか", "何してる", "何をしてる", "調子どう")):
+        return "small_talk"
     if any(x in source for x in ("？", "?", "なぜ", "どうして", "とは", "教えて", "説明して", "方法", "知りたい", "どのように")):
         return "question"
+    if any(x in source for x in ("疲れた", "つらい", "しんどい", "不安", "怖い", "悲しい", "嬉しい", "うれしい", "楽しかった")):
+        return "personal_share"
     return "request" if any(x in source for x in ("してください", "してほしい", "お願いします", "作って", "考えて", "実装")) else "statement"
-
 
 def _body_after_instruction(prompt: str, intent: str) -> str:
     patterns = {
@@ -149,6 +156,46 @@ def _requirements(prompt: str) -> list[str]:
         if value and value not in rows:
             rows.append(value[:500])
     return rows[:12]
+
+
+
+def _context_focus(reading: dict, previous: dict | None) -> str:
+    """Resolve a short reference only when the existing ranker is decisive."""
+    state = reading.get("persistent_context", {}) if isinstance(reading, dict) else {}
+    if not isinstance(state, dict):
+        state = {}
+    coreference = state.get("coreference_hypothesis", {})
+    if isinstance(coreference, dict):
+        selected = _text(coreference.get("selected_candidate"), 100)
+        if selected:
+            return selected
+        candidates = coreference.get("candidate_details", [])
+        if isinstance(candidates, list) and candidates:
+            first = candidates[0] if isinstance(candidates[0], dict) else {}
+            second = candidates[1] if len(candidates) > 1 and isinstance(candidates[1], dict) else {}
+            strength = float(first.get("ranking_strength", 0.0) or 0.0)
+            margin = strength - float(second.get("ranking_strength", 0.0) or 0.0)
+            if strength >= 0.72 and margin >= 0.14:
+                return _text(first.get("term"), 100)
+    if previous:
+        return _extractive_summary(_text(previous.get("user"), 1_000), limit=1)[:160]
+    return ""
+
+
+def _correction_payload(prompt: str) -> str:
+    return re.sub(
+        r"^\s*(?:いや、?|違う、?|そうじゃなく(?:て)?、?|訂正すると、?|正確には、?|前の説明は違って、?)",
+        "",
+        prompt,
+        count=1,
+    ).strip()
+
+
+def _short_context(text: str, limit: int = 180) -> str:
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(value) > limit:
+        return value[:limit].rstrip("、。 ") + "…"
+    return value
 
 
 class PECPDialogue:
@@ -237,6 +284,7 @@ class PECPDialogue:
         intent = _intent(prompt)
         source = _body_after_instruction(prompt, intent)
         previous = turns[-1] if turns else None
+        focus = _context_focus(reading, previous)
         key_terms = [
             _text(item.get("term"), 80)
             for item in reading.get("key_terms", [])
@@ -268,16 +316,39 @@ class PECPDialogue:
         }
 
         if intent == "greeting":
-            reply = "こんにちは。何について話しましょうか？"
-            confidence = {"level": "high", "basis": "挨拶として判定しました。", "verified": True}
+            reply = "こんにちは。"
+            confidence = {"level": "high", "basis": "挨拶への会話応答です。", "verified": True}
         elif intent == "thanks":
-            reply = "どういたしまして。続きも一緒に整理できます。"
+            reply = "どういたしまして。"
             confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
+        elif intent == "acknowledgement":
+            reply = "了解しました。" if previous else "わかりました。"
+            confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
+        elif intent == "small_talk":
+            if any(word in prompt for word in ("元気", "調子")):
+                reply = "人のような体調や気分はありませんが、今は正常に応答できています。あなたはどうですか？"
+            else:
+                reply = "今はあなたのメッセージを読み、前の会話とのつながりを整理しています。"
+            confidence = {"level": "high", "basis": "現在のシステム状態と処理内容についての説明です。", "verified": True}
+        elif intent == "personal_share":
+            affect = reading.get("affect_appraisal", {}) if isinstance(reading.get("affect_appraisal", {}), dict) else {}
+            negative = affect.get("negative_cues", [])
+            reply = "それはしんどかったですね。話したいことがあれば、そのまま聞かせてください。" if negative else "それはよかったですね。何があったのか、聞かせてもらえますか？"
+            confidence = {"level": "medium", "basis": "文面に合わせた会話上の応答です。感情を断定していません。", "verified": False}
+        elif intent == "correction":
+            corrected = _short_context(_correction_payload(prompt), 500)
+            if corrected:
+                reply = f"なるほど、そこを取り違えていました。今の説明では「{corrected}」を前提に考え直します。"
+                if previous:
+                    reply += " 先ほどの回答でこの前提と合わない部分は採用しません。"
+            else:
+                reply = "受け取り方が違っていたのですね。正しい前提を教えてください。"
+            confidence = {"level": "medium", "basis": "今回の訂正を優先して会話状態を更新しました。", "verified": True}
         elif intent == "self_description":
             reply = (
                 "私はPECPです。現在は、形式的な計算・論理推論、文章の構造分析、"
                 "会話文脈の保持、記憶検索、仮説候補の生成、回答の根拠や不確実性の確認を行えます。"
-                "ただし、あらゆる質問に自由な文章で答えられる汎用言語モデルと同等の能力は、まだ確認できていません。"
+                "未知の話題を自由に説明する汎用的な文章生成能力は、まだ十分ではありません。"
             )
             used["self_subjectivity"].append("実装済み機能と限界の自己モデル")
             confidence = {"level": "high", "basis": "現在の実装能力の説明です。", "verified": True}
@@ -288,7 +359,7 @@ class PECPDialogue:
                 reply = "要約する文章を貼り付けてください。長い文章でも受け取れます。"
             else:
                 summary = _extractive_summary(source)
-                reply = "要点は次のとおりです。\n" + summary
+                reply = summary or "要約できる文章が見つかりませんでした。"
                 confidence = {"level": "medium", "basis": "入力文から重要度の高い文を抽出しています。新しい事実は追加していません。", "verified": False}
         elif intent == "rewrite":
             if not source or len(source) < 8:
@@ -297,43 +368,46 @@ class PECPDialogue:
                 polished = re.sub(r"[ \t]+", " ", source)
                 polished = re.sub(r"\s+([、。！？])", r"\1", polished)
                 polished = re.sub(r"([。！？]){2,}", r"\1", polished)
-                reply = "表記と空白を整えた案です。意味の変更や事実確認は行っていません。\n\n" + polished
-                confidence = {"level": "medium", "basis": "機械的な表記整形のみです。文章の意味や事実関係は別途確認が必要です。", "verified": False}
+                reply = polished
+                confidence = {"level": "low", "basis": "空白と句読点の整形です。意味を変える推敲や事実確認は実行していません。", "verified": False}
         elif intent == "multi_condition":
             rows = _requirements(prompt)
-            reply = "依頼から読み取れた項目を整理しました。"
             if rows:
-                reply += "\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
-            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。実行可能性の検証はまだ行っていません。条件同士の整合性も確認していません。"
+                reply = f"条件は{len(rows)}点あります。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
+                reply += "\n条件同士の矛盾や実行可能性までは、まだ検証していません。"
+            else:
+                reply = "条件を箇条書きにして送ってください。"
             confidence = {"level": "medium", "basis": "入力に明記された項目の抽出です。項目間の矛盾は別途検証が必要です。", "verified": False}
         elif intent == "organize":
             rows = _requirements(source)
             if not rows and previous:
                 rows = _requirements(previous["user"])
             if rows:
-                reply = "内容を次の順に整理できます。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
+                reply = "整理すると、\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
                 confidence = {"level": "medium", "basis": "入力文の順序と明示された関係を使った整理です。", "verified": False}
             else:
                 reply = "整理したい文章や条件を送ってください。目的・必須条件・制約・未確定事項に分けます。"
         elif intent == "follow_up":
-            if previous:
-                topic = previous["user"][:180]
-                previous_reply = previous["assistant"][:320]
-                reply = (
-                    f"前の会話「{topic}」の続きとして受け取りました。\n"
-                    f"前回は「{previous_reply}」と回答しています。\n"
-                    "どの部分を詳しく扱うか、対象を一つ指定してください。"
-                )
-                confidence = {"level": "medium", "basis": "同じ会話の直近の発言と回答を参照しました。", "verified": True}
-            elif related:
-                item = related[0]
-                reply = (
-                    f"関連する過去の会話として「{item['user'][:160]}」が見つかりました。"
-                    "この話題の続きとして扱ってよいですか？"
-                )
-                confidence = {"level": "medium", "basis": "過去会話の語句の重なりによる候補検索です。", "verified": False}
+            previous_reply = _short_context(previous.get("assistant"), 600) if previous else ""
+            if previous and focus and trusted:
+                reply = _text(trusted[0].get("content"), 1_200)
+                confidence = {"level": "medium", "basis": "直前の文脈で特定した対象に関する、検証済み保存記録を参照しました。", "verified": False}
+            elif previous and focus and any(word in prompt for word in ("意味", "どういう", "何のこと")):
+                reply = f"この会話での「{focus}」は、直前に話していた対象を指しています。"
+                if previous_reply:
+                    reply += f" 直前の回答では「{previous_reply}」と説明していました。"
+                confidence = {"level": "medium", "basis": "同じ会話の参照候補を使いました。", "verified": False}
+            elif previous and focus and any(word in prompt for word in ("詳しく", "具体的", "掘り下げ")):
+                reply = f"「{focus}」を続けて扱います。"
+                if previous_reply:
+                    reply += f" 直前の回答は「{previous_reply}」でした。"
+                reply += " そこから先の説明に使える検証済み情報は、現在の記憶には十分ありません。"
+                confidence = {"level": "low", "basis": "会話対象は特定できましたが、追加説明を裏付ける記録が不足しています。", "verified": False}
+            elif previous and previous_reply:
+                reply = f"直前の話題は「{_short_context(previous.get('user'), 180)}」です。どの語句や内容を指しているか確認させてください。"
+                confidence = {"level": "low", "basis": "参照先を一意に特定できませんでした。", "verified": False}
             else:
-                reply = "続きとして扱う対象が見つかりませんでした。どの話題についてでしょうか？"
+                reply = "続きとして扱う会話が見つかりませんでした。どの話題のことか教えてください。"
         elif intent == "ideation":
             ideas = emergence.get("ideas", []) if isinstance(emergence.get("ideas", []), list) else []
             proposals = []
