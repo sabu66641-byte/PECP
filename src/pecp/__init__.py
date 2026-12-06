@@ -7,6 +7,7 @@ from .advanced import ProofKernel, PolynomialNormalizer, FiniteConstraintSolver
 from .governance import MissionContract, PolicyDecision, PolicyGate
 from .knowledge import KnowledgeBase, KnowledgeItem
 from .online_learning import IncrementalExperienceLearner
+from .adapters import ObservationAdapter, ObservationAdapterRegistry
 from .runtime import PECPRuntime
 
 __all__ = [
@@ -22,6 +23,8 @@ __all__ = [
     "ExperimentResult",
     "InternalReasoner",
     "IncrementalExperienceLearner",
+    "ObservationAdapter",
+    "ObservationAdapterRegistry",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",
