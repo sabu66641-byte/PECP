@@ -92,9 +92,21 @@ def test_unregistered_adapters_are_never_used(tmp_path):
     _seed(runtime)
     report = runtime.run_active_observation_cycle(max_observations=1)
 
-    assert report["status"] == "no_new_observation_collected"
+    assert report["status"] == "no_adapters_registered"
     assert report["collected"] == 0
-    assert report["results"][0]["status"] == "no_matching_adapter"
+    assert report["adapter_registry"]["registered_adapter_count"] == 0
+
+
+def test_continuous_runtime_cycle_uses_registered_observation_adapter(tmp_path):
+    runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
+    _seed(runtime)
+    runtime.register_observation_adapter(DeterministicObservationAdapter())
+
+    report = runtime.run_once(max_observations=1)
+
+    assert report["active_observations"]["collected"] == 1
+    assert report["active_observations"]["results"][0]["status"] == "experience_integrated"
+    assert report["online_learning"]["episodes_seen"] >= 2
 
 
 def test_adapter_registry_freezes_declared_task_scope(tmp_path):
