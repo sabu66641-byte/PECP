@@ -17,16 +17,18 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
 WEB_ROOT = ROOT / "web"
-MAX_BODY_BYTES = 16_384
-MAX_MESSAGE_CHARS = 4_000
+MAX_BODY_BYTES = 65_536
+MAX_MESSAGE_CHARS = 12_000
 _RUNTIME_LOCK = threading.RLock()
 
 import sys
 sys.path.insert(0, str(ROOT / "src"))
 from pecp.runtime import PECPRuntime  # noqa: E402
+from pecp.dialogue import PECPDialogue  # noqa: E402
 
 MEMORY_PATH = os.environ.get("PECP_MEMORY_PATH", str(ROOT / "data" / "pecp_memory.jsonl"))
 RUNTIME: PECPRuntime | None = None
+DIALOGUE = PECPDialogue()
 
 
 def get_runtime() -> PECPRuntime:
@@ -205,15 +207,26 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
         message = body.get("message")
         session_id = body.get("session_id", "web")
         if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE_CHARS:
-            self._send(400, {"error": "message_must_be_1_to_4000_characters"}, "application/json; charset=utf-8")
+            self._send(400, {"error": "message_must_be_1_to_12000_characters"}, "application/json; charset=utf-8")
             return
         if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", session_id):
             self._send(400, {"error": "invalid_session_id"}, "application/json; charset=utf-8")
             return
         try:
             with _RUNTIME_LOCK:
-                report = get_runtime().think(message.strip(), session_id=session_id)
-            self._send(200, build_chat_payload(report), "application/json; charset=utf-8")
+                runtime = get_runtime()
+                dialogue_context = DIALOGUE.prepare_context(runtime.kernel, message.strip(), session_id)
+                report = runtime.think(
+                    message.strip(),
+                    context={"prior_text": dialogue_context["prior_text"]},
+                    session_id=session_id,
+                )
+                payload = DIALOGUE.compose(message.strip(), report, dialogue_context)
+                DIALOGUE.record_turn(
+                    runtime.kernel, session_id, message.strip(), payload["reply"],
+                    payload["details"].get("intent", "unknown"),
+                )
+            self._send(200, payload, "application/json; charset=utf-8")
         except Exception:
             self._send(500, {"error": "pecp_processing_failed"}, "application/json; charset=utf-8")
 
