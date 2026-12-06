@@ -49,3 +49,10 @@ No single aggregate score can substitute for the per-domain report. Publish both
 - A candidate theory, recalled conversation, or lexical match is not a verified fact.
 - Operational self-modeling does not establish subjective experience or consciousness.
 - ASI cannot be declared complete from a code merge; it would require broad, independent, reproducible evidence well beyond the current system.
+
+
+## PECP-owned language-model research
+
+PECP has an initial native character n-gram research baseline. It is independently trainable from explicitly authorized examples, evaluates only against a held-out validation partition, and never learns from live dialogue automatically. It can generate bounded unverified candidates, but it is not a Transformer, pretrained foundation model, semantic reasoner, or general conversational model. It is not connected to the production answer path.
+
+The next model research stage is a compact subword neural causal language model with a reproducible training pipeline, provenance-aware datasets, contamination-resistant holdouts, compute budgeting, and independent evaluation. A neural model must not self-certify its outputs or bypass PECP's governance. External models remain optional research tools, not PECP's identity or runtime requirement. See [native-language-model.md](native-language-model.md).
