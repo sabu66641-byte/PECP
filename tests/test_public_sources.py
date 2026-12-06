@@ -190,10 +190,14 @@ def test_same_record_from_multiple_providers_retains_corroboration_provenance(mo
     monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
 
     def openalex(query, limit, timeout=8.0):
-        return "https://api.openalex.org/works?search=x", [_record("openalex")]
+        record = _record("openalex")
+        record["url"] = "https://example.org/shared/record"
+        return "https://api.openalex.org/works?search=x", [record]
 
     def crossref(query, limit, timeout=8.0):
-        return "https://api.crossref.org/works?query=x", [_record("crossref")]
+        record = _record("crossref")
+        record["url"] = "https://example.org/shared/record"
+        return "https://api.crossref.org/works?query=x", [record]
 
     monkeypatch.setitem(public_sources.PROVIDERS, "openalex", openalex)
     monkeypatch.setitem(public_sources.PROVIDERS, "crossref", crossref)
