@@ -18,6 +18,7 @@ def _seed_learnable_family(kernel, count=20):
             outcome={
                 "success": True,
                 "expected_action": correct,
+                "expected_action_ref": f"observation://benchmark/route-{index}",
                 "route_completed": True,
             },
             success=True,
@@ -80,6 +81,7 @@ def test_does_not_claim_improvement_without_environment_ground_truth(tmp_path):
             action="try",
             outcome={"result": "ok"},
             success=True,
+            source_refs=[f"observation://opaque/{index}"],
         )
 
     result = SkillLearner(kernel).learn()
@@ -97,8 +99,12 @@ def test_does_not_promote_rules_that_fail_held_out_comparison(tmp_path):
             task_family="misleading_task",
             context=context,
             action=action,
-            outcome={"expected_action": expected},
+            outcome={
+                "expected_action": expected,
+                "expected_action_ref": f"observation://misleading/{index}",
+            },
             success=True,
+            source_refs=[f"observation://misleading/{index}"],
         )
 
     result = SkillLearner(kernel).learn()
@@ -131,8 +137,12 @@ def test_reports_recurring_failure_conditions(tmp_path):
             task_family="safety_checks",
             context={"condition": "unstable" if risky else "stable"},
             action="proceed",
-            outcome={"expected_action": "stop" if risky else "proceed"},
+            outcome={
+                "expected_action": "stop" if risky else "proceed",
+                "expected_action_ref": f"observation://safety/{index}",
+            },
             success=not risky,
+            source_refs=[f"observation://safety/{index}"],
         )
     result = SkillLearner(kernel).learn()
     family = result["results"][0]
@@ -153,3 +163,52 @@ def test_runtime_exposes_learned_skill_recommendation(tmp_path):
     )
     assert recommendation["action"] == "slow"
     assert recommendation["status"] == "recommendation"
+
+
+def test_suspends_a_skill_after_held_out_performance_regresses(tmp_path):
+    kernel = ContinuityMemoryKernel(tmp_path / "memory.jsonl")
+    _seed_learnable_family(kernel)
+    learner = SkillLearner(kernel)
+    first = learner.learn()
+    assert first["skills_learned"] == 1
+    assert learner.recommend("route_planning", {"surface": "wet"})["action"] == "slow"
+
+    # The environment changes: the formerly successful policy is now wrong.
+    for index in range(20):
+        wet = index % 2 == 0
+        expected = "fast" if wet else "slow"
+        kernel.record_episode(
+            task_family="route_planning",
+            context={"surface": "wet" if wet else "dry", "load": "heavy" if wet else "light"},
+            action=expected,
+            outcome={
+                "expected_action": expected,
+                "expected_action_ref": f"observation://drift/{index}",
+            },
+            success=True,
+            source_refs=[f"observation://drift/{index}"],
+        )
+
+    learner.learn()
+    assert learner.recommend("route_planning", {"surface": "wet"})["status"] == "no_validated_skill"
+    assert any(
+        event["event_type"] == "skill_policy_suspended"
+        for event in kernel.read_events()
+    )
+
+
+def test_requires_traceable_ground_truth_reference_for_holdout(tmp_path):
+    kernel = ContinuityMemoryKernel(tmp_path / "memory.jsonl")
+    for index in range(20):
+        correct = "left" if index % 2 == 0 else "right"
+        kernel.record_episode(
+            task_family="missing_ground_truth_ref",
+            context={"side": "A" if index % 2 == 0 else "B"},
+            action=correct,
+            outcome={"expected_action": correct},
+            success=True,
+            source_refs=[f"observation://unverified/{index}"],
+        )
+    result = SkillLearner(kernel).learn()
+    assert result["results"][0]["status"] == "unverifiable"
+    assert result["validated_skill_count"] == 0

@@ -44,12 +44,12 @@ The experience-to-skill learner operates on measured episodes grouped by task fa
 
 - Flatten bounded, stable categorical context features; exclude identifiers and volatile fields.
 - Mine feature-value/action associations from the chronological training partition. Rules require repeated successful support and a minimum precision against all matching observations, including failures.
-- Keep the final 30% of episodes as a future holdout. The expected action is read only from the held-out environment outcome; it is never used to construct rules or select the baseline.
+- Keep the final 30% of episodes as a future holdout. The expected action and its traceable source reference are read only from the held-out environment outcome; the reference must be present in the episode provenance and is never used to construct rules or select the baseline.
 - Compare the learned policy, including an explicit baseline fallback, with a frozen majority-successful-action baseline.
 - Persist a policy only when it meets minimum sample, accuracy, and absolute-improvement thresholds. The journal stores its rule set and training/holdout episode IDs.
 - Expose the policy through `recommend_action`. It returns an advisory recommendation and never executes generated code or grants itself environment authority.
 
-If held-out expected actions are unavailable, PECP reports the family as unverifiable and does not claim improvement. This demonstrates generalization to unseen instances in an evaluated task family, not transfer to arbitrary unseen task families. A new task family must first supply enough measured episodes to establish its own benchmark.
+If held-out expected actions or their traceable provenance references are unavailable, PECP reports the family as unverifiable and does not claim improvement. Previously learned policies are also re-evaluated against newer holdout episodes and suspended when their measured performance regresses below the acceptance boundary. This demonstrates generalization to unseen instances in an evaluated task family, not transfer to arbitrary unseen task families. A new task family must first supply enough measured episodes to establish its own benchmark.
 
 ### Freshness and version replacement
 

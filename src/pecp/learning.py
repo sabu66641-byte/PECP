@@ -72,6 +72,8 @@ class SkillLearner:
             and isinstance(item.get("action"), str)
             and bool(item["action"].strip())
             and isinstance(item.get("success"), bool)
+            and isinstance(item.get("source_refs"), list)
+            and bool(item["source_refs"])
         )
 
     @staticmethod
@@ -169,12 +171,18 @@ class SkillLearner:
     def latest_skills(self) -> dict[str, dict]:
         latest: dict[str, dict] = {}
         for event in self.kernel.read_events():
-            if event.get("event_type") != "skill_policy_validated":
-                continue
+            event_type = event.get("event_type")
             policy = event.get("payload", {})
             family = policy.get("task_family")
-            if family:
-                latest[str(family)] = policy
+            if not family:
+                continue
+            family = str(family)
+            if event_type == "skill_policy_validated":
+                latest[family] = policy
+            elif event_type == "skill_policy_suspended":
+                current = latest.get(family)
+                if current and current.get("skill_id") == policy.get("skill_id"):
+                    latest.pop(family, None)
         return latest
 
     def recommend(self, task_family: str, context: dict) -> dict:
@@ -208,10 +216,15 @@ class SkillLearner:
             }
 
         patterns = self._summarize_patterns(training)
-        if not all(isinstance(item.get("outcome"), dict)
-                   and isinstance(item["outcome"].get("expected_action"), str)
-                   and item["outcome"]["expected_action"].strip()
-                   for item in holdout):
+        if not all(
+            isinstance(item.get("outcome"), dict)
+            and isinstance(item["outcome"].get("expected_action"), str)
+            and item["outcome"]["expected_action"].strip()
+            and isinstance(item["outcome"].get("expected_action_ref"), str)
+            and item["outcome"]["expected_action_ref"] in item.get("source_refs", [])
+            and self.kernel._valid_ref(item["outcome"]["expected_action_ref"])
+            for item in holdout
+        ):
             return {
                 "task_family": family,
                 "status": "unverifiable",
@@ -223,6 +236,40 @@ class SkillLearner:
 
         rules = self._mine_rules(training)
         baseline = self._majority_action(training)
+        existing = self.latest_skills().get(family)
+        if baseline is not None and existing:
+            old_correct = 0
+            for episode in holdout:
+                expected = episode["outcome"]["expected_action"].strip()
+                old_prediction, _ = self._predict(
+                    existing.get("rules", []),
+                    episode["context"],
+                    existing.get("baseline_action"),
+                )
+                old_correct += int(old_prediction == expected)
+            old_accuracy = old_correct / len(holdout)
+            current_baseline_accuracy = sum(
+                baseline == item["outcome"]["expected_action"].strip()
+                for item in holdout
+            ) / len(holdout)
+            if (
+                old_accuracy < MIN_POLICY_ACCURACY
+                or old_accuracy + MIN_IMPROVEMENT / 2 < current_baseline_accuracy
+            ):
+                self.kernel._append(
+                    "skill_policy_suspended",
+                    {
+                        "task_family": family,
+                        "skill_id": existing["skill_id"],
+                        "reason": "held_out_performance_regression",
+                        "recent_holdout_accuracy": round(old_accuracy, 4),
+                        "current_baseline_accuracy": round(current_baseline_accuracy, 4),
+                        "holdout_episode_ids": [item.get("episode_id") for item in holdout],
+                    },
+                    "PECP_GOVERNED_LEARNING",
+                )
+                existing = None
+
         if not rules or baseline is None:
             return {
                 "task_family": family,
