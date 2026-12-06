@@ -158,6 +158,46 @@ def _requirements(prompt: str) -> list[str]:
     return rows[:12]
 
 
+
+def _context_focus(reading: dict, previous: dict | None) -> str:
+    """Resolve a short reference only when the existing ranker is decisive."""
+    state = reading.get("persistent_context", {}) if isinstance(reading, dict) else {}
+    if not isinstance(state, dict):
+        state = {}
+    coreference = state.get("coreference_hypothesis", {})
+    if isinstance(coreference, dict):
+        selected = _text(coreference.get("selected_candidate"), 100)
+        if selected:
+            return selected
+        candidates = coreference.get("candidate_details", [])
+        if isinstance(candidates, list) and candidates:
+            first = candidates[0] if isinstance(candidates[0], dict) else {}
+            second = candidates[1] if len(candidates) > 1 and isinstance(candidates[1], dict) else {}
+            strength = float(first.get("ranking_strength", 0.0) or 0.0)
+            margin = strength - float(second.get("ranking_strength", 0.0) or 0.0)
+            if strength >= 0.72 and margin >= 0.14:
+                return _text(first.get("term"), 100)
+    if previous:
+        return _extractive_summary(_text(previous.get("user"), 1_000), limit=1)[:160]
+    return ""
+
+
+def _correction_payload(prompt: str) -> str:
+    return re.sub(
+        r"^\s*(?:いや、?|違う、?|そうじゃなく(?:て)?、?|訂正すると、?|正確には、?|前の説明は違って、?)",
+        "",
+        prompt,
+        count=1,
+    ).strip()
+
+
+def _short_context(text: str, limit: int = 180) -> str:
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(value) > limit:
+        return value[:limit].rstrip("、。 ") + "…"
+    return value
+
+
 class PECPDialogue:
     """Persistent dialogue context plus six-faculty response orchestration."""
 
