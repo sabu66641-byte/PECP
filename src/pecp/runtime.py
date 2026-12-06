@@ -3,20 +3,50 @@ from __future__ import annotations
 
 from typing import Any
 
-from .memory import MemoryKernel
 from .cognition import InternalReasoner
+from .continuity import ContinuityMemoryKernel
 
 
 class PECPRuntime:
-    """Run one bounded, API-independent PECP self-development cycle.
+    """Run bounded cycles or remain active as a persistent, API-independent process.
 
-    Emergence and governance are coordinated functions of the unified protocol;
-    they are not represented as nested standalone agents or external services.
+    PECP itself performs both emergence and governance. The runtime does not
+    outsource its identity or require neural-weight retraining to update memory.
     """
 
     def __init__(self, memory_path: str = "data/pecp_memory.jsonl") -> None:
-        self.kernel = MemoryKernel(memory_path)
+        self.kernel = ContinuityMemoryKernel(memory_path)
         self.reasoner = InternalReasoner()
+
+    def record_experience(
+        self,
+        *,
+        task_family: str,
+        context: Any,
+        action: str,
+        outcome: Any,
+        success: bool | None = None,
+        predicted_success: bool | None = None,
+        source_refs: list[str] | None = None,
+        labels: list[str] | None = None,
+    ) -> dict:
+        """Ingest a measured episode from PECP or an authorized environment adapter."""
+        return self.kernel.record_episode(
+            task_family=task_family,
+            context=context,
+            action=action,
+            outcome=outcome,
+            success=success,
+            predicted_success=predicted_success,
+            source_refs=source_refs,
+            labels=labels,
+        )
+
+    def set_fact_freshness(self, candidate_id: str, *, reviewer: str, ttl_seconds: int) -> dict:
+        """Expire time-sensitive trusted facts and require fresh evidence for replacement."""
+        return self.kernel.set_fact_freshness(
+            candidate_id, reviewer=reviewer, ttl_seconds=ttl_seconds
+        )
 
     def run_once(self, max_proposals: int = 2) -> dict[str, Any]:
         if not 1 <= max_proposals <= 3:
@@ -56,10 +86,12 @@ class PECPRuntime:
                 "reasons": decision.get("reasons", []),
             })
 
+        stale_facts = self.kernel.stale_facts()
         report = {
             "runtime": "PECP_INTERNAL",
             "status": "completed" if proposals else "idle",
             "api_required": False,
+            "model_retraining_required_for_memory_updates": False,
             "cognition": "bounded_symbolic_state_gap_reasoning",
             "snapshot": {
                 "event_count": snapshot.event_count,
@@ -67,18 +99,48 @@ class PECPRuntime:
                 "trusted_count": snapshot.trusted_count,
                 "queued_count": snapshot.queued_count,
                 "unresolved_count": snapshot.unresolved_count,
+                "stale_fact_count": len(stale_facts),
+                "experience_count": snapshot.experience_count,
                 "memory_kinds": snapshot.kinds,
                 "cycles_completed_before_this_run": snapshot.cycles_completed,
             },
+            "learning": self.kernel.learning_metrics(),
             **counts,
             "decisions": decisions,
             "limitations": [
-                "This internal reasoner is not a pretrained language model.",
-                "It generates bounded testable goals from explicit state gaps; it does not yet provide general natural-language understanding.",
-                "Queued proposals are not trusted knowledge, learned skills, or proof of improved intelligence.",
-                "External evidence and independent attestation remain necessary for factual, experiential, and procedural-memory promotion.",
+                "The internal reasoner is a bounded symbolic/state-gap reasoner, not a pretrained language model.",
+                "It does not yet demonstrate general natural-language reasoning or autonomous acquisition of arbitrary skills.",
+                "Episodes are untrusted observations; they do not become facts or skills through self-report.",
+                "Time-sensitive facts are excluded from trusted retrieval after their authorized freshness window expires.",
+                "New outside-world information still requires an observation source or an authorized environment adapter.",
+                "Core source code, trust roots, permissions, and governance constraints are not self-modified.",
             ],
         }
-        self.kernel._append("cycle_completed", report, "PECP")
+
+        # An idle poll with no new proposal is deliberately read-only. This keeps
+        # a continuously running process from growing the journal with noise.
+        if proposals:
+            episode = self.kernel.record_episode(
+                task_family="pecp_runtime",
+                context={
+                    "record_count": snapshot.record_count,
+                    "trusted_count": snapshot.trusted_count,
+                    "experience_count": snapshot.experience_count,
+                },
+                action="run_internal_emergence_and_governance_cycle",
+                outcome={
+                    "status": report["status"],
+                    "proposals_generated": counts["proposals_generated"],
+                    "queued": counts["queued"],
+                    "stale_facts": len(stale_facts),
+                },
+                # Runtime execution telemetry is not a task-learning success
+                # label; keep it out of external task success-rate metrics.
+                success=None,
+                labels=["internal_cycle", "machine_observed"],
+            )
+            report["experience_id"] = episode["episode_id"]
+            self.kernel._append("cycle_completed", report, "PECP")
+        report["learning"] = self.kernel.learning_metrics()
         report["journal"] = self.kernel.verify_journal()
         return report
