@@ -412,6 +412,7 @@ class NativeTransformerTrainer:
         if not 1 <= max_steps <= 100_000 or not 1 <= max_examples_per_epoch <= 100_000:
             raise ValueError("training_step_or_example_limit_out_of_range")
         torch, nn = NativeDecoderOnlyTransformer._torch_module()
+        torch.manual_seed(seed)
         train_rows = dataset.documents("train")
         validation_rows = dataset.documents("validation")
         if not train_rows:
@@ -533,6 +534,14 @@ class NativeTransformerTrainer:
             "train_documents": len(train_rows),
             "validation_documents": len(validation_rows),
             "dataset_fingerprint": dataset_digest.hexdigest(),
+            "training_config": {
+                "learning_rate": self.learning_rate,
+                "weight_decay": self.weight_decay,
+                "gradient_clip": self.gradient_clip,
+                "batch_size": batch_size,
+                "max_steps_per_call": max_steps,
+                "max_examples_per_epoch": max_examples_per_epoch,
+            },
             "external_model_required": False,
         })
         return {
@@ -623,6 +632,10 @@ class NativeTransformerTrainer:
         model, tokenizer, state, optimizer_state = NativeDecoderOnlyTransformer.load_checkpoint(path)
         self.model, self.tokenizer = model, tokenizer
         self.training_state = dict(state)
+        saved_config = self.training_state.get("training_config", {})
+        self.learning_rate = float(saved_config.get("learning_rate", self.learning_rate))
+        self.weight_decay = float(saved_config.get("weight_decay", self.weight_decay))
+        self.gradient_clip = float(saved_config.get("gradient_clip", self.gradient_clip))
         optimizer = NativeDecoderOnlyTransformer._torch_module()[0].optim.AdamW(
             model._model.parameters(), lr=self.learning_rate, weight_decay=self.weight_decay
         )
