@@ -310,3 +310,35 @@ The legacy chronological holdout skill miner remains callable through
 PECPRuntime.validate_batch_skills(). It is useful as a separate audit for narrowly
 defined tasks with environment-supplied expected-action ground truth, but it is
 not invoked during every continuous runtime cycle.
+
+
+## 12. Active observation as the input side of emergence
+
+An observation agenda is useful only if PECP can obtain a new measurement from an
+authorized environment. The runtime therefore exposes an explicit adapter registry.
+An operator may register an adapter that declares a fixed set of task families and
+implements a passive `observe(request)` operation.
+
+The integrated loop is now:
+
+1. The online learner identifies under-sampled task/context/action combinations.
+2. PECP emits an observation request describing the uncertainty it wants to reduce.
+3. A registered adapter may return a new measurement for a supported task family.
+4. PECP validates that the observed action matches the requested action, the outcome
+   is a measured boolean result, the payload is bounded JSON, and source references
+   are valid and not duplicates in the retained episode window.
+5. The observation is appended to the continuity journal.
+6. The incremental learner updates immediately; its next forecast uses the new result.
+7. Governance retains the observation as an episode, not as a fact, and generated
+   explanations remain hypotheses until independent falsification/verification.
+
+Adapters are explicitly registered by the process operator. There is no dynamic
+plugin discovery, auto-installation, or generated adapter execution. The adapter
+contract is passive: it must read already authorized state and return a measurement,
+not carry out the action proposed for measurement. The runtime propagates journal
+or persistence failures instead of silently classifying them as adapter faults.
+
+If no adapter is registered, PECP performs no external observation. A self-generated
+agenda cannot manufacture outside-world evidence. The environment boundary remains
+explicit, and a continuous process can become actively self-directed only in
+domains for which a suitable observation adapter has been provided.
