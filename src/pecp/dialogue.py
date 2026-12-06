@@ -108,6 +108,10 @@ def _intent(prompt: str) -> str:
         return "greeting"
     if any(x in source for x in ("ありがとう", "助かった", "感謝")):
         return "thanks"
+    if re.match(r"^(いや|違う|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
+        return "correction"
+    if re.fullmatch(r"(そう|そうだね|そうですね|なるほど|うん|はい|わかった|分かった|了解|ok|okay)[！!。．\s]*", lower):
+        return "acknowledgement"
     if any(x in source for x in ("要約", "まとめて", "要点を", "短くして")):
         return "summarize"
     if any(x in source for x in ("推敲", "校正", "添削", "言い換え", "書き直", "自然な文章に")):
@@ -120,14 +124,17 @@ def _intent(prompt: str) -> str:
         return "organize"
     if any(x in source for x in ("比較", "違い", "どちらが", "どっちが")):
         return "compare"
-    if any(x in source for x in ("詳しく", "もっと", "続けて", "その続き", "それは", "これは", "なぜそう")) and len(source) <= 100:
+    if any(x in source for x in ("もっと詳しく", "もう少し詳しく", "具体的に説明", "掘り下げ", "続けて", "その続き", "それは", "これは", "なぜそう")) and len(source) <= 160:
         return "follow_up"
     if source.count("\n") >= 2 or sum(source.count(mark) for mark in ("条件", "ただし", "必須", "優先", "なお")) >= 2:
         return "multi_condition"
+    if any(x in source for x in ("元気？", "元気ですか", "何してる", "何をしてる", "調子どう")):
+        return "small_talk"
     if any(x in source for x in ("？", "?", "なぜ", "どうして", "とは", "教えて", "説明して", "方法", "知りたい", "どのように")):
         return "question"
+    if any(x in source for x in ("疲れた", "つらい", "しんどい", "不安", "怖い", "悲しい", "嬉しい", "うれしい", "楽しかった")):
+        return "personal_share"
     return "request" if any(x in source for x in ("してください", "してほしい", "お願いします", "作って", "考えて", "実装")) else "statement"
-
 
 def _body_after_instruction(prompt: str, intent: str) -> str:
     patterns = {
