@@ -31,3 +31,23 @@ PECP can incrementally update what it has observed; it cannot know events that n
 ## Operational limitation
 
 An indefinitely running process is not the same as guaranteed forever availability. Hardware, storage, host policy, power, network, maintenance, and backups remain external dependencies. This setup removes repeated model retraining for memory refresh; it does not provide infinite compute, storage, or autonomous intelligence.
+
+
+## Experience-to-skill learning
+
+When new episodes are recorded, the runtime evaluates task families with enough scored examples. The learner uses a chronological 70/30 training/holdout split, mines stable categorical feature/action rules from training successes, and evaluates the resulting policy against environment-supplied `expected_action` labels on the later holdout. The expected action is never used for rule construction.
+
+A policy is journaled only when it beats a frozen majority-action baseline by at least 10 percentage points, reaches at least 70% holdout accuracy, and has a nonzero learned-rule coverage. Otherwise PECP reports insufficient, unverifiable, or unimproved status and abstains. Policies are advisory; the runtime does not execute them. Query them with:
+
+```python
+from pecp.runtime import PECPRuntime
+
+runtime = PECPRuntime("data/pecp_memory.jsonl")
+recommendation = runtime.recommend_action(
+    "route_planning",
+    {"surface": "wet", "load": "heavy"},
+)
+print(recommendation)
+```
+
+The environment adapter must record trustworthy task outcomes and, for held-out evaluation, the expected action. Without that ground truth, PECP cannot honestly claim improved task performance. This learner generalizes across unseen instances within a previously evaluated task family; it does not claim zero-shot transfer to arbitrary new domains.

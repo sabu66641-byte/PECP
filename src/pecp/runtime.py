@@ -5,6 +5,7 @@ from typing import Any
 
 from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
+from .learning import SkillLearner
 
 
 class PECPRuntime:
@@ -17,6 +18,11 @@ class PECPRuntime:
     def __init__(self, memory_path: str = "data/pecp_memory.jsonl") -> None:
         self.kernel = ContinuityMemoryKernel(memory_path)
         self.reasoner = InternalReasoner()
+        self.skill_learner = SkillLearner(self.kernel)
+
+    def recommend_action(self, task_family: str, context: dict) -> dict:
+        """Return a validated, non-executable skill recommendation."""
+        return self.skill_learner.recommend(task_family, context)
 
     def record_experience(
         self,
@@ -141,6 +147,10 @@ class PECPRuntime:
             )
             report["experience_id"] = episode["episode_id"]
             self.kernel._append("cycle_completed", report, "PECP")
+        skill_learning = self.skill_learner.learn()
+        report["skill_learning"] = skill_learning
+        if skill_learning["skills_learned"]:
+            report["status"] = "completed"
         report["learning"] = self.kernel.learning_metrics()
         report["journal"] = self.kernel.verify_journal()
         return report
