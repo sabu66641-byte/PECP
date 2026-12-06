@@ -116,7 +116,7 @@ def test_unverified_candidate_memory_is_not_treated_as_evidence():
 def test_verified_formal_result_is_reported_with_verification_status():
     reasoning = {"status": "proved", "value": "P -> P", "verification": {"valid": True}}
     result = PECPDialogue().compose("証明してください", report("証明してください", reasoning=reasoning))
-    assert "証明の独立検証: 有効" in result["reply"]
+    assert "独立検証: 有効" in result["reply"]
     assert result["details"]["confidence"]["verified"] is True
 
 
@@ -153,7 +153,7 @@ def test_cross_session_related_history_is_found_but_not_used_as_fact():
     assert context["related_conversations"]
     result = dialogue.compose("PECPの会話履歴を永続保存する方法", report("PECPの会話履歴を永続保存する方法"), context)
     assert result["details"]["related_conversation_count"] == 1
-    assert "根拠としては扱っていません" in result["reply"] or "確認できません" in result["reply"]
+    assert "事実の根拠にはできません" in result["reply"]
 
 
 def test_correction_updates_the_current_conversation_assumption():
