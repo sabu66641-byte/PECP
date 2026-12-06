@@ -14,6 +14,9 @@ from typing import Any
 
 MAX_FEATURES = 24
 MAX_CONTEXT_BUCKETS = 5_000
+MAX_CONTEXT_ACTION_BUCKETS = 20_000
+MAX_TASK_FAMILIES = 200
+MAX_ACTIONS_PER_FAMILY = 100
 MIN_PREDICTION_SUPPORT = 2
 MIN_RECOMMENDATION_SUPPORT = 4
 MIN_HYPOTHESIS_SUPPORT = 6
@@ -88,6 +91,8 @@ class IncrementalExperienceLearner:
         self._family_history: dict[str, deque] = defaultdict(
             lambda: deque(maxlen=MAX_HISTORY_PER_ACTION)
         )
+        self._family_totals: dict[str, list[int]] = {}
+        self._family_actions: dict[str, set[str]] = defaultdict(set)
         self._action_history: dict[tuple[str, str], deque] = defaultdict(
             lambda: deque(maxlen=MAX_HISTORY_PER_ACTION)
         )
@@ -95,6 +100,9 @@ class IncrementalExperienceLearner:
         self._brier_sum = 0.0
         self._brier_count = 0
         self._truncated_contexts = 0
+        self._truncated_context_actions = 0
+        self._truncated_actions = 0
+        self._truncated_families = 0
 
     @staticmethod
     def _increment(counter: dict, key: tuple, success: bool) -> None:
@@ -111,14 +119,15 @@ class IncrementalExperienceLearner:
             return
 
         self._scored += 1
+        family_totals = self._family_totals.setdefault(family, [0, 0])
+        family_totals[1] += 1
+        family_totals[0] += int(success)
         history_item = {
             "seq": seq,
             "success": success,
             "predicted_probability": episode.get("predicted_probability"),
         }
         self._family_history[family].append(history_item)
-        self._action_history[(family, action)].append(history_item)
-        self._increment(self._global, (family, action), success)
 
         probability = episode.get("predicted_probability")
         if (
@@ -130,6 +139,17 @@ class IncrementalExperienceLearner:
             self._brier_sum += (float(probability) - float(success)) ** 2
             self._brier_count += 1
 
+        if family not in self._family_actions and len(self._family_actions) >= MAX_TASK_FAMILIES:
+            self._truncated_families += 1
+            return
+        actions = self._family_actions[family]
+        if action not in actions and len(actions) >= MAX_ACTIONS_PER_FAMILY:
+            self._truncated_actions += 1
+            return
+        actions.add(action)
+        self._action_history[(family, action)].append(history_item)
+        self._increment(self._global, (family, action), success)
+
         for key, value in _features(episode.get("context")).items():
             aggregate_key = (family, key, value)
             action_key = (family, key, value, action)
@@ -137,7 +157,13 @@ class IncrementalExperienceLearner:
                 self._truncated_contexts += 1
                 continue
             self._increment(self._context_total, aggregate_key, success)
-            self._increment(self._context_action, action_key, success)
+            if (
+                action_key not in self._context_action
+                and len(self._context_action) >= MAX_CONTEXT_ACTION_BUCKETS
+            ):
+                self._truncated_context_actions += 1
+            else:
+                self._increment(self._context_action, action_key, success)
             refs = self._context_refs[aggregate_key]
             for ref in episode.get("source_refs", [])[:6]:
                 if isinstance(ref, str) and ref and ref not in refs and len(refs) < 12:
@@ -377,11 +403,7 @@ class IncrementalExperienceLearner:
             for item in self.kernel.all_records()
             for label in item.get("labels", [])
         }
-        family_totals: dict[str, list[int]] = {}
-        for (family, _action), stats in self._global.items():
-            values = family_totals.setdefault(family, [0, 0])
-            values[0] += stats[0]
-            values[1] += stats[1]
+        family_totals = self._family_totals
 
         proposals = []
         for (family, key, value), stats in sorted(self._context_total.items()):
@@ -478,6 +500,9 @@ class IncrementalExperienceLearner:
             ),
             "context_buckets_retained": len(self._context_total),
             "context_buckets_skipped_at_memory_bound": self._truncated_contexts,
+            "context_action_buckets_skipped_at_memory_bound": self._truncated_context_actions,
+            "actions_skipped_at_memory_bound": self._truncated_actions,
+            "task_families_skipped_at_memory_bound": self._truncated_families,
             "drift_signals": drift,
             "epistemic_boundary": (
                 "Observational success associations are not causal effects; recommendations "
