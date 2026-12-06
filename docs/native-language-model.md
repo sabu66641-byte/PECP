@@ -8,14 +8,14 @@ The initial implementation is a bounded character n-gram model with interpolated
 
 ## Architecture and authority boundaries
 
-- \`NativeModelDataset\` stores separately authorized training and validation documents.
-- \`NativeCharacterLanguageModel\` learns character-continuation statistics from the training partition only.
-- \`predict_next\` exposes next-character candidates and probabilities.
-- \`generate\` creates a bounded continuation marked \`is_verified_answer: false\`.
-- \`score\` reports character-level negative log-likelihood and perplexity.
-- \`evaluate\` reads only the held-out validation partition.
-- \`save\` / \`load\` persist versioned, portable JSON checkpoints.
-- \`PECPRuntime\` exposes explicit methods for adding documents, training, evaluating, generating research candidates, and saving/restoring artifacts.
+- `NativeModelDataset` stores separately authorized training and validation documents.
+- `NativeCharacterLanguageModel` learns character-continuation statistics from the training partition only.
+- `predict_next` exposes next-character candidates and probabilities.
+- `generate` creates a bounded continuation marked `is_verified_answer: false`.
+- `score` reports character-level negative log-likelihood and perplexity.
+- `evaluate` reads only the held-out validation partition.
+- `save` / `load` persist versioned, portable JSON checkpoints.
+- `PECPRuntime` exposes explicit methods for adding documents, training, evaluating, generating research candidates, and saving/restoring artifacts.
 
 The native model does not govern PECP, update trusted facts, execute tools, or decide what PECP should answer. The model is subordinate to the existing PECP runtime and governance architecture. Generated text is research output, not trusted knowledge.
 
@@ -23,11 +23,11 @@ The native model does not govern PECP, update trusted facts, execute tools, or d
 
 No live message, browser transcript, journal entry, memory, or user conversation is automatically collected for model training.
 
-A caller must pass \`authorization_granted=True\` when adding each document. Use only text for which training use is authorized and appropriate. The source description is retained for auditability. The dataset separates training and validation by a deterministic content hash unless a split is explicitly supplied.
+A caller must pass `authorization_granted=True` when adding each document. Use only text for which training use is authorized and appropriate. The source description is retained for auditability. The dataset separates training and validation by a deterministic content hash unless a split is explicitly supplied.
 
 For small experiments, specify the split explicitly so a test document is not accidentally placed into the training partition:
 
-\`\`\`python
+```python
 from pecp import NativeModelDataset, NativeCharacterLanguageModel
 
 dataset = NativeModelDataset()
@@ -53,13 +53,13 @@ assert candidate["is_verified_answer"] is False
 print(training)
 print(evaluation)
 print(candidate["text"])
-\`\`\`
+```
 
-The model does not silently promote validation documents into training data. Repeated incremental training with \`reset=False\` skips documents already represented in the checkpoint. Call \`reset()\` or use the default \`reset=True\` to rebuild from the current training partition.
+The model does not silently promote validation documents into training data. Repeated incremental training with `reset=False` skips documents already represented in the checkpoint. Call `reset()` or use the default `reset=True` to rebuild from the current training partition.
 
 ## Runtime interface
 
-\`\`\`python
+```python
 from pecp import PECPRuntime
 
 pecp = PECPRuntime()
@@ -77,13 +77,13 @@ pecp.save_native_language_artifacts(
     "data/native_dataset.json",
     "data/native_model.json",
 )
-\`\`\`
+```
 
-Restore previously saved artifacts using \`load_native_language_artifacts(dataset_path, checkpoint_path)\`. Paths are operator-supplied. The default runtime stores this research component in memory until explicit save/restore calls are made.
+Restore previously saved artifacts using `load_native_language_artifacts(dataset_path, checkpoint_path)`. Paths are operator-supplied. The default runtime stores this research component in memory until explicit save/restore calls are made.
 
 ## Resource and deployment constraints
 
-The implementation uses only the Python standard library and bounded in-memory count tables. The model does not require a GPU, external API key, paid inference endpoint, or heavyweight ML package. Memory is bounded by \`max_contexts\`; generation and scoring also have input/output length limits.
+The implementation uses only the Python standard library and bounded in-memory count tables. The model does not require a GPU, external API key, paid inference endpoint, or heavyweight ML package. Memory is bounded by `max_contexts`; generation and scoring also have input/output length limits.
 
 A local checkpoint written to a Render Free instance's filesystem is not durable across all restarts, rebuilds, or instance replacement. Durable model continuity requires an independently configured persistent storage target. This change does not create a paid database, disk, or external service.
 
