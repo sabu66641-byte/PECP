@@ -304,7 +304,7 @@ class PECPDialogue:
             reply = "依頼から読み取れた項目を整理しました。"
             if rows:
                 reply += "\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
-            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。抽出した項目の実行可能性や相互整合性の検証はまだ行っていません。"
+            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。実行可能性の検証はまだ行っていません。条件同士の整合性も確認していません。"
             confidence = {"level": "medium", "basis": "入力に明記された項目の抽出です。項目間の矛盾は別途検証が必要です。", "verified": False}
         elif intent == "organize":
             rows = _requirements(source)
