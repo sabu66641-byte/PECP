@@ -28,7 +28,7 @@ def test_catalog_describes_only_official_public_metadata_sources_without_network
 
     assert set(catalog["providers"]) == {"openalex", "crossref", "arxiv", "github"}
     assert catalog["network_calls_on_import"] is False
-    assert "no full-text harvesting" in catalog["safety"]
+    assert any("no full-text harvesting" in item for item in catalog["safety"])
 
 
 def test_federated_adapter_collects_and_deduplicates_provider_metadata(monkeypatch):
