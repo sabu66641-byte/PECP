@@ -157,7 +157,10 @@ def test_runtime_exposes_learned_skill_recommendation(tmp_path):
     runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
     _seed_learnable_family(runtime.kernel)
     result = runtime.run_once()
-    assert result["skill_learning"]["skills_learned"] == 1
+    assert result["skill_learning"]["batch_retraining_performed"] is False
+    # The historical holdout learner remains available as an explicit audit.
+    validated = runtime.validate_batch_skills()
+    assert validated["skills_learned"] == 1
     recommendation = runtime.recommend_action(
         "route_planning", {"surface": "wet", "load": "heavy"}
     )
