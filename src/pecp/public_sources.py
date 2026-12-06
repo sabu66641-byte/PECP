@@ -60,10 +60,10 @@ def _query(value: Any) -> str:
     return query
 
 
-def _openalex(query: str, limit: int) -> tuple[str, list[dict]]:
+def _openalex(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[dict]]:
     params = urlencode({"search": query, "per-page": limit, "select": "id,doi,title,publication_year,authorships,primary_location"})
     url = "https://api.openalex.org/works?" + params
-    payload = json.loads(_fetch(url, accept="application/json"))
+    payload = json.loads(_fetch(url, accept="application/json", timeout=timeout))
     records = []
     for item in payload.get("results", []):
         location = item.get("primary_location") or {}
@@ -83,7 +83,7 @@ def _openalex(query: str, limit: int) -> tuple[str, list[dict]]:
     return url, records
 
 
-def _crossref(query: str, limit: int) -> tuple[str, list[dict]]:
+def _crossref(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[dict]]:
     params = urlencode({"query.bibliographic": query, "rows": limit, "select": "DOI,title,author,published,URL,container-title"})
     url = "https://api.crossref.org/works?" + params
     payload = json.loads(_fetch(url, accept="application/json"))
@@ -106,10 +106,10 @@ def _crossref(query: str, limit: int) -> tuple[str, list[dict]]:
     return url, records
 
 
-def _arxiv(query: str, limit: int) -> tuple[str, list[dict]]:
+def _arxiv(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[dict]]:
     params = urlencode({"search_query": "all:" + query, "start": 0, "max_results": limit, "sortBy": "submittedDate", "sortOrder": "descending"})
     url = "https://export.arxiv.org/api/query?" + params
-    root = ET.fromstring(_fetch(url, accept="application/atom+xml, application/xml"))
+    root = ET.fromstring(_fetch(url, accept="application/atom+xml, application/xml", timeout=timeout))
     ns = {"a": "http://www.w3.org/2005/Atom"}
     records = []
     for entry in root.findall("a:entry", ns):
@@ -125,7 +125,7 @@ def _arxiv(query: str, limit: int) -> tuple[str, list[dict]]:
     return url, records
 
 
-def _github(query: str, limit: int) -> tuple[str, list[dict]]:
+def _github(query: str, limit: int, timeout: float = 8.0) -> tuple[str, list[dict]]:
     params = urlencode({"q": query, "sort": "updated", "order": "desc", "per_page": limit})
     url = "https://api.github.com/search/repositories?" + params
     payload = json.loads(_fetch(url, accept="application/vnd.github+json"))
@@ -189,7 +189,7 @@ class FederatedPublicResearchAdapter:
             try:
                 fetcher = PROVIDERS[provider]
                 # Each provider applies its own bounded response size and timeout.
-                url, records = fetcher(query, self.per_provider)
+                url, records = fetcher(query, self.per_provider, self.timeout)
                 records = [row for row in records if row.get("title") and row.get("url")]
                 all_records.extend(records)
                 provider_reports[provider] = {"status": "ok", "result_count": len(records)}
