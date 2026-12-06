@@ -428,9 +428,10 @@ class UnderstandingReading:
 class KnowledgeMemory:
     """Recall trusted semantic facts, episodes and validated procedural policies."""
 
-    def __init__(self, kernel: Any, skill_learner: Any) -> None:
+    def __init__(self, kernel: Any, skill_learner: Any, online_learner: Any | None = None) -> None:
         self.kernel = kernel
         self.skill_learner = skill_learner
+        self.online_learner = online_learner
 
     @staticmethod
     def _score(query_tokens: set[str], candidate: str) -> float:
@@ -808,18 +809,22 @@ class CognitiveArchitecture:
         "knowledge_memory": [
             "trusted semantic recall", "episodic recall", "validated procedural recall",
             "candidate concept/theory retrieval", "coverage-weighted hybrid retrieval", "provenance-aware retrieval",
+            "event-sourced online outcome learning", "calibrated episodic prediction",
         ],
         "emergence_expression": [
             "testable reframings", "analogy proposals", "hypothesis combinations",
             "alternative explanations", "diversified combinatorial hypotheses", "discriminating falsification protocols", "structured expression",
+            "uncertainty-driven observation agenda", "falsifiable experience-derived hypotheses",
         ],
         "governance_judgement": [
             "uncertainty estimation", "evidence coverage", "cross-faculty consistency audit",
             "bounded next-action selection", "Pareto frontier analysis", "hard-constraint decisions", "held-out performance awareness",
+            "drift-aware recommendation abstention", "forecast calibration monitoring",
         ],
         "self_subjectivity": [
             "persistent operational identity", "six-faculty state continuity",
             "capability self-model", "persistent six-faculty regression assessment", "mission-relative stance", "bounded affect appraisal",
+            "persistent experience-learning metrics",
         ],
     }
 
@@ -847,7 +852,10 @@ class CognitiveArchitecture:
                 name: {"capabilities": list(capabilities), "status": "implemented_bounded"}
                 for name, capabilities in self.FACULTIES.items()
             },
-            "integration": "all six faculties share the same PECP runtime and persistent memory",
+            "integration": (
+                "all six faculties share one journal, the incremental experience learner, "
+                "and a governed observation-feedback cycle"
+            ),
             "not_claimed": [
                 "general intelligence", "mathematical proof discovery beyond implemented formal procedures",
                 "human-equivalent semantic understanding", "felt emotion", "phenomenal consciousness",
@@ -863,6 +871,7 @@ class CognitiveArchitecture:
         concepts: dict,
         theories: dict,
         self_update: dict,
+        online_learning: dict | None = None,
     ) -> dict:
         """Cross-check the six faculties and select bounded next actions."""
         actions = []
@@ -878,6 +887,21 @@ class CognitiveArchitecture:
             actions.append({"action": "seek_independent_evidence", "reason": "no_relevant_trusted_semantic_memory"})
         if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories"):
             actions.append({"action": "falsify_emergent_candidates", "reason": "generated_candidates_are_not_facts"})
+        learning = online_learning or {}
+        drift_signals = learning.get("drift_signals", [])
+        observation_agenda = learning.get("observation_agenda", [])
+        if drift_signals:
+            actions.append({
+                "action": "suspend_drifted_recommendations_and_investigate",
+                "signal_count": len(drift_signals),
+                "reason": "recent_outcomes_differ_materially_from_prior_outcomes",
+            })
+        if observation_agenda:
+            actions.append({
+                "action": "collect_independent_observations",
+                "agenda_items": len(observation_agenda),
+                "reason": "reduce_uncertainty_in_under_sampled_action_contexts",
+            })
         consistency = self_update.get("consistency", {})
         if not consistency.get("consistent", False):
             actions.append({"action": "halt_state_promotion", "reason": "self_model_consistency_failure"})
@@ -905,9 +929,21 @@ class CognitiveArchitecture:
         faculty = {
             "thought_reasoning": "verified" if proof_verified or equation_verified else "bounded_or_unverified",
             "understanding_reading": understanding.get("status", "unknown"),
-            "knowledge_memory": "retrieved" if recalled.get("result_count", 0) else "no_relevant_recall",
-            "emergence_expression": "candidate_generated" if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories") else "no_candidate",
-            "governance_judgement": "consistent" if consistency.get("consistent", False) else "review_required",
+            "knowledge_memory": (
+                "retrieved_or_incrementally_updated"
+                if recalled.get("result_count", 0) or learning.get("scored_episodes", 0)
+                else "no_relevant_recall_or_experience"
+            ),
+            "emergence_expression": (
+                "candidate_or_observation_agenda_generated"
+                if ideas.get("ideas") or concepts.get("concepts") or theories.get("theories") or observation_agenda
+                else "no_candidate"
+            ),
+            "governance_judgement": (
+                "drift_review_required" if drift_signals
+                else "consistent" if consistency.get("consistent", False)
+                else "review_required"
+            ),
             "self_subjectivity": "functional_state_persisted" if self_update.get("model", {}).get("version") else "unavailable",
         }
         return {
@@ -924,6 +960,13 @@ class CognitiveArchitecture:
             ],
             "next_actions": actions[:8],
             "promotion_policy": "No generated hypothesis, concept, theory, or unverified proof is promoted to trusted knowledge.",
+            "online_learning": {
+                "mode": learning.get("learning_mode", "unavailable"),
+                "scored_episodes": learning.get("scored_episodes", 0),
+                "brier_score": learning.get("brier_score"),
+                "drift_signal_count": len(drift_signals),
+                "observation_agenda_count": len(observation_agenda),
+            },
             "consciousness_status": "not_established",
         }
 
@@ -935,6 +978,26 @@ class CognitiveArchitecture:
         prior_context = " ".join(item["text"] for item in context_state["messages"][:-1][-8:])
         understanding = self.reader.understand(text, (context or {}).get("prior_text") or prior_context)
         recalled = self.memory.retrieve(text, limit=memory_limit)
+        online_report = (
+            self.online_learner.report()
+            if self.online_learner is not None
+            else {"learning_mode": "unavailable", "scored_episodes": 0, "drift_signals": []}
+        )
+        observation_agenda = (
+            self.online_learner.propose_next_observations(limit=3)
+            if self.online_learner is not None
+            else []
+        )
+        learning_state = {
+            "learning_mode": online_report.get("learning_mode", "unavailable"),
+            "episodes_seen": online_report.get("episodes_seen", 0),
+            "scored_episodes": online_report.get("scored_episodes", 0),
+            "task_family_count": len(online_report.get("task_families", {})),
+            "brier_score": online_report.get("brier_score"),
+            "drift_signals": online_report.get("drift_signals", []),
+            "context_buckets_retained": online_report.get("context_buckets_retained", 0),
+            "retraining_required_for_observed_outcomes": False,
+        }
         lower = text.casefold()
         reasoning: dict[str, Any] = {"status": "not_applicable", "method": "no_explicit_formal_task"}
         if lower.startswith(("方程式:", "方程式：", "solve:", "equation:")):
@@ -974,6 +1037,13 @@ class CognitiveArchitecture:
             "generated_idea_count": len(ideas.get("ideas", [])),
             "concept_candidate_count": len(concept_candidates.get("concepts", [])),
             "theory_candidate_count": len(theory_candidates.get("theories", [])),
+            "experience_learning": {
+                "mode": learning_state["learning_mode"],
+                "scored_episodes": learning_state["scored_episodes"],
+                "brier_score": learning_state["brier_score"],
+                "drift_signal_count": len(learning_state["drift_signals"]),
+                "observation_agenda_count": len(observation_agenda),
+            },
         }
         if isinstance(previous_faculty_state, dict) and "assessment" in previous_faculty_state:
             current_faculty_state["assessment"] = previous_faculty_state["assessment"]
@@ -987,6 +1057,8 @@ class CognitiveArchitecture:
                 "reasoning_status": reasoning.get("status"),
                 "unresolved_references": understanding.get("unresolved_reference_cues", []),
                 "memory_result_count": recalled.get("result_count", 0),
+                "forecast_drift_signal_count": len(learning_state["drift_signals"]),
+                "active_observation_agenda_count": len(observation_agenda),
             },
             "affect_appraisal": perspective_appraisal,
             "faculty_state": current_faculty_state,
@@ -998,7 +1070,11 @@ class CognitiveArchitecture:
         })
         cycle_integration = self._integrate_cycle(
             understanding, reasoning, recalled, ideas, concept_candidates,
-            theory_candidates, self_update
+            theory_candidates, self_update,
+            {
+                **learning_state,
+                "observation_agenda": observation_agenda,
+            },
         )
         return {
             "status": "processed",
@@ -1019,17 +1095,23 @@ class CognitiveArchitecture:
                 "knowledge_memory": {
                     **recalled,
                     "hierarchy": self.memory_hierarchy.overview(),
+                    "online_experience_model": learning_state,
                 },
                 "emergence_expression": {
                     **ideas,
                     "concept_candidates": concept_candidates,
                     "theory_candidates": theory_candidates,
+                    "observation_agenda": observation_agenda,
+                    "agenda_authority": "measurement_request_only_no_action_execution",
                 },
                 "governance_judgement": {
                     "metacognition": {
                         **meta,
                         "forecast_calibration": self.strategic_controller.calibration_report(),
+                        "online_learning": learning_state,
+                        "drift_signals": learning_state["drift_signals"],
                     },
+                    "recommendations_are_advisory": True,
                     "automatic_fact_promotion": False,
                     "generated_hypotheses_require_validation": True,
                 },
@@ -1039,6 +1121,7 @@ class CognitiveArchitecture:
                     "self_model_update": self_update,
                     "context_state": context_state,
                     "perspective_appraisal": perspective_appraisal,
+                    "learning_state": learning_state,
                 },
             },
             "epistemic_boundary": (
