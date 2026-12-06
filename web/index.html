@@ -11,9 +11,9 @@
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 button,textarea,input{font:inherit}button{color:inherit}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #929296;outline-offset:2px}
-.app{height:100dvh;width:100%;display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);padding:8px;gap:8px}
-.sidebar{background:var(--sidebar);border:1px solid #252527;border-radius:25px;min-width:0;display:flex;flex-direction:column;padding:24px 10px 14px;z-index:5}
-.sidebar-head{padding:0 7px 26px}
+.app{height:100dvh;width:100%;display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);padding:8px;gap:8px;transition:grid-template-columns .22s ease,gap .22s ease}.app.sidebar-collapsed{grid-template-columns:0 minmax(0,1fr);gap:0}.app.sidebar-collapsed .sidebar{width:0;min-width:0;padding-left:0;padding-right:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
+.sidebar{background:var(--sidebar);border:1px solid #252527;border-radius:25px;min-width:0;display:flex;flex-direction:column;padding:24px 10px 14px;z-index:5;overflow:hidden;transition:opacity .18s ease}
+.sidebar-head{padding:0 7px 26px}.brand{display:flex;justify-content:flex-end;align-items:center;padding:0 7px 2px}.brand-mark{display:none}.brand-name{font-size:20px;font-weight:650;letter-spacing:-.035em;color:#fff}
 .history-title{font-size:21px;font-weight:650;letter-spacing:-.03em;margin:24px 3px 26px}
 .brand{display:flex;align-items:center;gap:10px;padding:0 4px}
 .brand-mark{width:31px;height:31px;border:1px solid #77777b;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#f4f4f5;flex:none}
@@ -33,18 +33,18 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .side-action svg{width:19px;height:19px}
 .main{height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--bg);border-radius:20px}
 .topbar{height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
-.top-left{display:flex;align-items:center;gap:12px;min-width:0}
+.top-left{display:flex;align-items:center;gap:12px;min-width:0}.sidebar-toggle{display:grid;width:36px;height:36px;place-items:center;border:0;border-radius:10px;background:transparent;color:#c8c8cc;cursor:pointer}.sidebar-toggle:hover{background:#27272a}.sidebar-toggle svg{width:21px;height:21px}.mobile-brand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:700;letter-spacing:-.025em;color:#f5f5f6}.mobile-brand .brand-mark{display:none}.top-new-chat{width:35px;height:35px;border:0;border-radius:10px;background:transparent;color:#c8c8cc;font-size:22px;line-height:1;cursor:pointer}.top-new-chat:hover{background:#27272a}
 .top-title{font-size:12px;color:#b9b9bd;font-weight:550}
 .connection{display:flex;align-items:center;gap:8px;color:#a1a1a5;font-size:10px;white-space:nowrap}
 .status-dot{width:8px;height:8px;border-radius:50%;background:var(--online);box-shadow:0 0 0 3px #35b56a24}.status-dot.offline{background:#85858a;box-shadow:0 0 0 3px #85858a1c}
-.mobile-menu,.mobile-brand{display:none}
+.mobile-menu{display:none}.top-title{display:none}
 .content{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}
 .thread{width:min(900px,calc(100% - 72px));min-height:100%;margin:0 auto;padding:14px 0 28px;display:flex;flex-direction:column}
 .thread-head{display:none}
 .thread-new{width:auto;max-width:100%;padding:0 10px;color:#dedee1}
 .messages{display:flex;flex-direction:column;gap:28px;padding:12px 0 40px}
 .welcome{flex:1;min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 12px 80px}
-.welcome-mark{width:48px;height:48px;border:1px solid #69696e;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:700;color:#eee;margin-bottom:18px}
+.welcome-mark{display:none}
 .welcome h1{font-size:24px;line-height:1.25;font-weight:550;letter-spacing:-.035em;margin:0 0 11px}
 .welcome p{font-size:12px;line-height:1.8;color:#929296;margin:0;max-width:440px}
 .suggestions{display:none}
@@ -85,7 +85,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .composer-meta{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:9px;min-height:21px}
 .engine-chip{font-size:9px;letter-spacing:.1em;color:#a1a1a5;border:1px solid #3b3b3f;border-radius:20px;padding:5px 10px}
 .privacy-note{font-size:9px;color:#77777b;text-align:center}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.34);z-index:8;display:none;backdrop-filter:blur(1px)}
+.overlay{position:fixed;inset:0;background:rgba(255,255,255,.075);z-index:4;display:none;backdrop-filter:blur(0)}
 .overlay.show{display:block}
 .auth-layer,.settings-layer{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:10}
 .auth-card,.settings-card{width:min(400px,100%);background:#222225;border:1px solid #48484d;border-radius:19px;padding:22px}
@@ -101,28 +101,26 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 @media(max-width:640px){
  html,body{overscroll-behavior:none}
  .app{display:block;padding:0}
- .sidebar{position:fixed;inset:8px auto 8px 8px;width:min(290px,calc(100vw - 58px));border-radius:22px;transform:translateX(calc(-100% - 18px));transition:transform .22s ease;box-shadow:10px 0 28px #0005;padding-top:20px}
+ .app.sidebar-collapsed{padding:0}
+ .app.sidebar-collapsed .sidebar{width:min(310px,calc(100vw - 48px));padding:20px 10px 14px;border:1px solid #303034;opacity:1;pointer-events:auto}
+ .sidebar{position:fixed;inset:8px auto 8px 8px;width:min(310px,calc(100vw - 48px));border-radius:22px;transform:translateX(calc(-100% - 18px));transition:transform .22s ease;box-shadow:10px 0 28px #0005;padding-top:20px;background:#242427;border-color:#303034}
  .sidebar.open{transform:translateX(0)}
  .overlay.show{display:block}
  .sidebar-head{padding-bottom:18px}
  .history-title{font-size:19px;margin:20px 3px 19px}
  .main{height:100dvh;border-radius:0}
  .topbar{height:57px;padding:0 15px;border-bottom:1px solid #242427}
- .mobile-menu{display:grid;width:36px;height:36px;place-items:center;border:0;background:transparent;color:#c8c8cc;border-radius:10px;font-size:19px}
- .mobile-brand{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;letter-spacing:.08em}
- .mobile-brand .brand-mark{width:26px;height:26px;font-size:11px}
- .top-title{display:none}
+ .sidebar-toggle{display:grid;width:36px;height:36px}
+ .mobile-brand{font-size:16px}
+ .top-new-chat{width:34px;height:34px;margin-left:2px}
  .connection{font-size:9px;gap:6px}
  .thread{width:calc(100% - 28px);padding:7px 0 18px}
  .thread-head{height:43px;margin-bottom:9px}
  .thread-new{font-size:12px}
  .messages{gap:22px;padding:8px 0 25px}
  .welcome{min-height:calc(100dvh - 205px);padding:20px 2px 45px}
- .welcome-mark{width:43px;height:43px;margin-bottom:15px}
  .welcome h1{font-size:21px}
  .welcome p{font-size:11px}
- .suggestions{grid-template-columns:1fr;gap:7px;margin-top:20px;max-width:390px}
- .suggestion{min-height:45px;padding:10px 12px}
  .message{gap:9px}
  .avatar{width:27px;height:27px;font-size:10px}
  .message.user-message .message-body{max-width:82%;padding:10px 13px;border-radius:17px}
@@ -152,7 +150,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <div class="app">
  <aside class="sidebar" id="sidebar" aria-label="会話履歴">
   <div class="sidebar-head">
-   <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="16" cy="16" r="11.2"/><path d="M10 21V11h6.2a4 4 0 0 1 0 8H10M16 16h6"/></svg></div><div><div class="brand-name">PECP</div></div></div>
+   <div class="brand"><div class="brand-name">PECP</div></div>
    <h1 class="history-title">History</h1>
    <button class="new-chat" id="newChatSide"><span class="plus">＋</span><span>New Chat</span></button>
   </div>
@@ -167,18 +165,16 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  <main class="main">
   <header class="topbar">
    <div class="top-left">
-    <button class="mobile-menu" id="menuButton" aria-label="履歴を開く">☰</button>
-    <div class="mobile-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="16" cy="16" r="11.2"/><path d="M10 21V11h6.2a4 4 0 0 1 0 8H10M16 16h6"/></svg></span> PECP</div>
-    <div class="top-title">Conversation</div>
+    <button class="sidebar-toggle" id="sidebarToggle" aria-label="会話履歴を開閉" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="mobile-brand">PECP</div>
+    <button class="top-new-chat" id="newChatTop" type="button" aria-label="新しいチャット" title="新しいチャット">＋</button>
    </div>
    <div class="connection"><span class="status-dot"></span><span id="connection">未接続</span></div>
   </header>
   <section class="content" id="content">
    <div class="thread" id="thread">
-    <div class="thread-head"><button class="new-chat thread-new" id="newChatTop"><span class="plus">＋</span><span>New Chat</span></button></div>
-    <div class="welcome" id="welcome">
-     <div class="welcome-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="16" cy="16" r="11.2"/><path d="M10 21V11h6.2a4 4 0 0 1 0 8H10M16 16h6"/></svg></div>
-     <h1>何をお手伝いできますか？</h1>
+        <div class="welcome" id="welcome">
+          <h1>何をお手伝いできますか？</h1>
     </div>
     <div class="messages" id="messages"></div>
    </div>
@@ -186,10 +182,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   <footer class="composer-area">
    <div class="composer-shell">
     <form class="composer" id="composer">
-     <textarea id="messageInput" rows="1" maxlength="4000" placeholder="Type here..." aria-label="PECPへのメッセージ"></textarea>
+     <textarea id="messageInput" rows="1" maxlength="12000" placeholder="PECPにメッセージを送信..." aria-label="PECPへのメッセージ"></textarea>
      <button class="send" id="sendButton" type="submit" aria-label="送信" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
-    <div class="composer-meta"><span class="engine-chip">PECP</span><span class="privacy-note">回答は現在利用できる機能に基づきます。</span></div>
+    <div class="composer-meta"><span class="engine-chip">PECP</span><span class="privacy-note">履歴はこの端末にも保存されます。秘密情報は入力しないでください。</span></div>
    </div>
   </footer>
  </main>
@@ -212,17 +208,23 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <script>
 (() => {
  const $=id=>document.getElementById(id);
- const input=$("messageInput"),thread=$("thread"),messages=$("messages"),content=$("content");
+ const input=$("messageInput"),thread=$("thread"),messages=$("messages"),content=$("content"),app=document.querySelector(".app");
+ const storageKey="pecp_chat_history",sidebarKey="pecp_sidebar_collapsed";
  let conversations=[],activeId=null,busy=false;
  const tokenKey="pecp_access_token";
  const token=()=>sessionStorage.getItem(tokenKey)||"";
+ function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),messages:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
+ function persistConversations(){try{localStorage.setItem(storageKey,JSON.stringify(conversations.slice(0,30).map(c=>({...c,messages:c.messages.slice(-80)}))))}catch(_){toast("端末の履歴を保存できませんでした。古い会話を削除してください。")}}
+ conversations=loadConversations();activeId=conversations[0]?.id||null;
  const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
  function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
  function setConnection(text){$("connection").textContent=text;const online=text==="オンライン"||text==="接続中"||text==="応答中";document.querySelector(".status-dot").classList.toggle("offline",!online)}
- function closeSidebar(){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show")}
+ const mobileView=()=>window.matchMedia("(max-width:640px)").matches;
+ function closeSidebar(){if(mobileView()){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show");$("sidebarToggle").setAttribute("aria-expanded","false")}else{app.classList.remove("sidebar-collapsed");localStorage.setItem(sidebarKey,"false");$("sidebarToggle").setAttribute("aria-expanded","true")}}
+ function toggleSidebar(){if(mobileView()){const opened=$("sidebar").classList.toggle("open");$("sidebarOverlay").classList.toggle("show",opened);$("sidebarToggle").setAttribute("aria-expanded",String(opened))}else{const collapsed=app.classList.toggle("sidebar-collapsed");localStorage.setItem(sidebarKey,String(collapsed));$("sidebarToggle").setAttribute("aria-expanded",String(!collapsed))}}
  function createConversation(){
-  const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;render();closeSidebar();content.scrollTop=0;
+  const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;persistConversations();render();closeSidebar();content.scrollTop=0;
  }
  function renderHistory(){
   const list=$("history");list.innerHTML="";
@@ -241,24 +243,25 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   if(details){
    const d=document.createElement("details");d.className="details";const summary=document.createElement("summary");summary.textContent="内部処理の詳細";
    const inner=document.createElement("div");inner.className="details-content";
-   const rows=[["六能力の状態",JSON.stringify(details.faculty_status||{})],["推論ステータス",(details.reasoning||{}).status||"該当なし"],["認識した語句",(details.key_terms||[]).join("、")||"なし"],["関連記憶",String(details.memory_count??0)+" 件"],["創発候補",(details.emergence_candidates||[]).join(" / ")||"なし"],["認識上の境界",details.epistemic_boundary||"—"]];
+   const confidence=details.confidence||{};const faculty=details.faculty_use||{};const facultySummary=Object.entries(faculty).filter(([,items])=>Array.isArray(items)&&items.length).map(([name,items])=>name+": "+items.join("、")).join(" / ");
+   const assessment=details.evidence_assessment||{};const coverage=typeof assessment.evidence_coverage_score==="number"?assessment.evidence_coverage_score.toFixed(2):"—";const rows=[["処理内容",details.intent||"—"],["確信度",`${confidence.level||"不明"} — ${confidence.basis||"評価情報なし"}`],["根拠評価",`${assessment.calibration_status||"未評価"} / coverage ${coverage}（確率ではありません）`],["根拠の参照",Array.isArray(details.evidence_refs)&&details.evidence_refs.length?details.evidence_refs.join(" / "):"該当する検証済み記録なし"],["関連する過去会話",String(details.related_conversation_count??0)+" 件"],["六能力の利用",facultySummary||"該当なし"]];
    rows.forEach(([name,value])=>{const r=document.createElement("div");r.className="detail-row";const n=document.createElement("span");n.className="detail-name";n.textContent=name;const v=document.createElement("span");v.className="detail-value";v.textContent=value;r.append(n,v);inner.append(r)});
    d.append(summary,inner);body.append(d);
   }
-  if(role==="user")row.append(body,avatar);else row.append(avatar,body);
+  if(role==="user")row.append(body,avatar);else row.append(body);
   target.append(row);return row;
  }
  function render(){
   messages.innerHTML="";const c=current();
   $("welcome").style.display=(!c||!c.messages.length)?"flex":"none";
   if(c)c.messages.forEach(m=>addMessage(m.role,m.text,m.details));
-  renderHistory();content.scrollTop=content.scrollHeight;
+  renderHistory();content.scrollTop=content.scrollHeight;persistConversations();
  }
  async function sendMessage(raw){
   const message=raw.trim();if(busy||!message)return;
   if(!current())createConversation();
   const c=current();if(!c.messages.length)c.title=message.slice(0,25)+(message.length>25?"…":"");
-  c.messages.push({role:"user",text:message});$("welcome").style.display="none";addMessage("user",message);renderHistory();
+  c.messages.push({role:"user",text:message});$("welcome").style.display="none";addMessage("user",message);renderHistory();persistConversations();
   input.value="";resize();busy=true;$("sendButton").disabled=true;setConnection("応答中");
   const pending=addMessage("assistant","PECPが内部処理を実行しています...",null);pending.querySelector(".message-text").classList.add("pending");
   content.scrollTop=content.scrollHeight;
@@ -267,8 +270,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
    const data=await response.json();
    if(response.status===401){$("authLayer").style.display="grid";throw new Error("アクセスキーを確認してください。")}
    if(!response.ok)throw new Error(data.error||"PECPへの送信に失敗しました。");
-   pending.remove();c.messages.push({role:"assistant",text:data.reply,details:data.details});addMessage("assistant",data.reply,data.details);setConnection("オンライン");
-  }catch(e){pending.remove();const msg=e.message||"接続に失敗しました。";c.messages.push({role:"assistant",text:"エラー: "+msg});addMessage("assistant","エラー: "+msg);setConnection("未接続");}
+   pending.remove();c.messages.push({role:"assistant",text:data.reply,details:data.details});addMessage("assistant",data.reply,data.details);persistConversations();setConnection("オンライン");
+  }catch(e){pending.remove();const msg=e.message||"接続に失敗しました。";c.messages.push({role:"assistant",text:"エラー: "+msg});addMessage("assistant","エラー: "+msg);persistConversations();setConnection("未接続");}
   finally{busy=false;resize();content.scrollTop=content.scrollHeight}
  }
  function resize(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,150)+"px";$("sendButton").disabled=busy||!input.value.trim()}
@@ -276,8 +279,11 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  input.addEventListener("input",resize);
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage(input.value)}});
  $("newChatSide").onclick=createConversation;$("newChatTop").onclick=createConversation;
- $("menuButton").onclick=()=>{$("sidebar").classList.add("open");$("sidebarOverlay").classList.add("show")};
- $("sidebarOverlay").onclick=closeSidebar;
+ $("sidebarToggle").onclick=toggleSidebar;
+ $("sidebarOverlay").onclick=()=>{if(mobileView()){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show");$("sidebarToggle").setAttribute("aria-expanded","false")}};
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&mobileView())closeSidebar()});
+ if(localStorage.getItem(sidebarKey)==="true"&&!mobileView()){app.classList.add("sidebar-collapsed");$("sidebarToggle").setAttribute("aria-expanded","false")}
+ window.addEventListener("resize",()=>{if(!mobileView()){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show");app.classList.toggle("sidebar-collapsed",localStorage.getItem(sidebarKey)==="true")}else{app.classList.remove("sidebar-collapsed")}});
  $("settingsButton").onclick=()=>$("settingsLayer").style.display="grid";
  $("closeSettings").onclick=()=>$("settingsLayer").style.display="none";
  $("logoutButton").onclick=()=>{sessionStorage.removeItem(tokenKey);setConnection("未接続");$("authLayer").style.display="grid";toast("このタブの接続キーを消去しました")};

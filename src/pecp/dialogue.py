@@ -1,0 +1,443 @@
+"""Conversation orchestration built around PECP's six-faculty runtime.
+
+This module does not pretend to be a pretrained language model. It coordinates
+PECP's implemented analysis, formal reasoning, memory, idea generation,
+governance, and self-model into traceable conversational responses.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import re
+from typing import Any
+
+MAX_HISTORY_TURNS = 16
+MAX_RELATED_TURNS = 3
+MAX_CONTEXT_CHARS = 12_000
+
+_JA_STOP = {
+    "です", "ます", "する", "した", "して", "いる", "ある", "こと", "もの",
+    "これ", "それ", "ため", "よう", "など", "から", "まで", "ので", "けど",
+    "そして", "また", "しかし", "なら", "では", "には", "として", "について",
+    "this", "that", "with", "from", "into", "then", "there", "what", "when",
+    "where", "which", "would", "could", "should", "have", "has", "are", "the",
+}
+
+
+def _tokens(text: str) -> list[str]:
+    source = str(text or "").casefold()
+    words = re.findall(r"[a-z0-9_]{2,}", source)
+    for run in re.findall(r"[\u3040-\u30ff\u3400-\u9fff]+", source):
+        if len(run) == 1:
+            words.append(run)
+        else:
+            words.extend(run[i:i + 2] for i in range(len(run) - 1))
+    return [word for word in words if word not in _JA_STOP][:2_000]
+
+
+def _text(value: Any, limit: int = 2_000) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()[:limit]
+    return str(value).strip()[:limit]
+
+
+def _similarity(query: str, candidate: str) -> float:
+    left, right = set(_tokens(query)), set(_tokens(candidate))
+    if not left or not right:
+        return 0.0
+    overlap = len(left & right)
+    cosine = overlap / ((len(left) * len(right)) ** 0.5)
+    coverage = overlap / len(left)
+    return round(0.65 * cosine + 0.35 * coverage, 4)
+
+
+def _sentences(text: str) -> list[str]:
+    return [
+        part.strip()
+        for part in re.split(r"(?<=[。！？.!?])\s*|[\r\n]+", text)
+        if part.strip()
+    ]
+
+
+def _extractive_summary(text: str, limit: int = 4) -> str:
+    """Select salient, non-redundant source sentences; never invent content."""
+    sentences = _sentences(text)
+    if len(sentences) <= limit:
+        return "\n".join(sentences)
+    document_frequency: Counter[str] = Counter()
+    sentence_tokens: list[list[str]] = []
+    for sentence in sentences:
+        terms = list(dict.fromkeys(_tokens(sentence)))
+        sentence_tokens.append(terms)
+        document_frequency.update(terms)
+    total = max(1, len(sentences))
+    scored = []
+    for index, (sentence, terms) in enumerate(zip(sentences, sentence_tokens)):
+        if not terms:
+            score = min(len(sentence), 100) / 1000
+        else:
+            score = sum(1.0 + (total / document_frequency[term]) ** 0.5 for term in terms)
+            score /= max(1.0, len(terms) ** 0.5)
+            score += min(len(sentence), 220) / 2_200
+        scored.append((score, index, set(terms)))
+    chosen: list[int] = []
+    chosen_terms: set[str] = set()
+    remaining = scored[:]
+    while remaining and len(chosen) < limit:
+        best = None
+        best_value = float("-inf")
+        for row in remaining:
+            score, index, terms = row
+            redundancy = len(terms & chosen_terms) / max(1, len(terms))
+            value = score * (1.0 - 0.55 * redundancy)
+            if value > best_value:
+                best, best_value = row, value
+        if best is None:
+            break
+        remaining.remove(best)
+        chosen.append(best[1])
+        chosen_terms.update(best[2])
+    return "\n".join(sentences[index] for index in sorted(chosen))
+
+
+def _intent(prompt: str) -> str:
+    source = prompt.strip()
+    lower = source.casefold()
+    if re.fullmatch(r"(こんにちは|こんばんは|おはよう|やあ|hi|hello|hey)[！!。．\s]*", lower):
+        return "greeting"
+    if any(x in source for x in ("ありがとう", "助かった", "感謝")):
+        return "thanks"
+    if any(x in source for x in ("要約", "まとめて", "要点を", "短くして")):
+        return "summarize"
+    if any(x in source for x in ("推敲", "校正", "添削", "言い換え", "書き直", "自然な文章に")):
+        return "rewrite"
+    if any(x in source for x in ("あなたは誰", "自己紹介", "何ができる", "能力は", "現在の機能")):
+        return "self_description"
+    if any(x in source for x in ("仮説", "アイデア", "案を出", "創発", "発想")):
+        return "ideation"
+    if any(x in source for x in ("構成", "整理して", "手順", "計画", "段階に")):
+        return "organize"
+    if any(x in source for x in ("比較", "違い", "どちらが", "どっちが")):
+        return "compare"
+    if any(x in source for x in ("詳しく", "もっと", "続けて", "その続き", "それは", "これは", "なぜそう")) and len(source) <= 100:
+        return "follow_up"
+    if source.count("\n") >= 2 or sum(source.count(mark) for mark in ("条件", "ただし", "必須", "優先", "なお")) >= 2:
+        return "multi_condition"
+    if any(x in source for x in ("？", "?", "なぜ", "どうして", "とは", "教えて", "説明して", "方法", "知りたい", "どのように")):
+        return "question"
+    return "request" if any(x in source for x in ("してください", "してほしい", "お願いします", "作って", "考えて", "実装")) else "statement"
+
+
+def _body_after_instruction(prompt: str, intent: str) -> str:
+    patterns = {
+        "summarize": r"^\s*(?:次の文章を|この文章を|文章を)?\s*(?:要約して|要約してください|まとめて|まとめてください|要点をまとめて)\s*[:：\n]?\s*",
+        "rewrite": r"^\s*(?:次の文章を|この文章を|文章を)?\s*(?:推敲して|校正して|添削して|自然な文章にして|書き直して|言い換えて)\s*[:：\n]?\s*",
+    }
+    pattern = patterns.get(intent)
+    return re.sub(pattern, "", prompt, count=1, flags=re.IGNORECASE).strip() if pattern else prompt.strip()
+
+
+def _requirements(prompt: str) -> list[str]:
+    raw = re.split(
+        r"[\r\n]+|(?<=[。！？])\s*|(?=ただし|また|さらに|なお|必ず|条件として|優先順位)",
+        prompt,
+    )
+    rows: list[str] = []
+    for item in raw:
+        value = re.sub(r"^\s*(?:[-*・]|\d+[.)．、])\s*", "", item).strip()
+        if value and value not in rows:
+            rows.append(value[:500])
+    return rows[:12]
+
+
+class PECPDialogue:
+    """Persistent dialogue context plus six-faculty response orchestration."""
+
+    @staticmethod
+    def history(kernel: Any, session_id: str, limit: int = MAX_HISTORY_TURNS) -> list[dict]:
+        found = []
+        for event in reversed(kernel.read_events()[-20_000:]):
+            if event.get("event_type") != "web_dialogue_turn_recorded":
+                continue
+            payload = event.get("payload", {})
+            if payload.get("session_id") != session_id:
+                continue
+            if isinstance(payload.get("user"), str) and isinstance(payload.get("assistant"), str):
+                found.append({
+                    "user": payload["user"][:MAX_CONTEXT_CHARS],
+                    "assistant": payload["assistant"][:MAX_CONTEXT_CHARS],
+                    "intent": payload.get("intent", "unknown"),
+                })
+                if len(found) >= limit:
+                    break
+        return list(reversed(found))
+
+    @staticmethod
+    def related_history(kernel: Any, prompt: str, session_id: str, limit: int = MAX_RELATED_TURNS) -> list[dict]:
+        matches = []
+        for event in kernel.read_events()[-20_000:]:
+            if event.get("event_type") != "web_dialogue_turn_recorded":
+                continue
+            payload = event.get("payload", {})
+            other_session = payload.get("session_id")
+            if not other_session or other_session == session_id:
+                continue
+            user_text = _text(payload.get("user"), MAX_CONTEXT_CHARS)
+            score = _similarity(prompt, user_text)
+            if score >= 0.16:
+                matches.append({
+                    "user": user_text,
+                    "assistant": _text(payload.get("assistant"), MAX_CONTEXT_CHARS),
+                    "session_id": other_session,
+                    "similarity": score,
+                })
+        matches.sort(key=lambda item: (-item["similarity"], item["session_id"]))
+        return matches[:limit]
+
+    def prepare_context(self, kernel: Any, prompt: str, session_id: str) -> dict:
+        turns = self.history(kernel, session_id)
+        related = self.related_history(kernel, prompt, session_id)
+        context_parts = []
+        for turn in turns[-8:]:
+            context_parts.append("ユーザー: " + turn["user"])
+            context_parts.append("PECP: " + turn["assistant"])
+        for item in related:
+            context_parts.append("過去の関連会話: " + item["user"])
+            context_parts.append("その時のPECPの回答: " + item["assistant"])
+        prior_text = "\n".join(context_parts)[-MAX_CONTEXT_CHARS:]
+        return {
+            "turns": turns,
+            "related_conversations": related,
+            "prior_text": prior_text,
+        }
+
+    @staticmethod
+    def record_turn(kernel: Any, session_id: str, user: str, assistant: str, intent: str) -> None:
+        kernel._append("web_dialogue_turn_recorded", {
+            "session_id": session_id,
+            "user": user[:MAX_CONTEXT_CHARS],
+            "assistant": assistant[:MAX_CONTEXT_CHARS],
+            "intent": intent,
+        }, "PECP")
+
+    def compose(self, prompt: str, report: dict, context: dict | None = None) -> dict:
+        context = context or {}
+        turns = context.get("turns", []) if isinstance(context.get("turns", []), list) else []
+        related = context.get("related_conversations", []) if isinstance(context.get("related_conversations", []), list) else []
+        faculties = report.get("six_faculties", {}) if isinstance(report.get("six_faculties", {}), dict) else {}
+        reading = faculties.get("understanding_reading", {}) if isinstance(faculties.get("understanding_reading", {}), dict) else {}
+        memory = faculties.get("knowledge_memory", {}) if isinstance(faculties.get("knowledge_memory", {}), dict) else {}
+        reasoning_block = faculties.get("thought_reasoning", {}) if isinstance(faculties.get("thought_reasoning", {}), dict) else {}
+        reasoning = reasoning_block.get("result", {}) if isinstance(reasoning_block.get("result", {}), dict) else {}
+        emergence = faculties.get("emergence_expression", {}) if isinstance(faculties.get("emergence_expression", {}), dict) else {}
+        governance = faculties.get("governance_judgement", {}) if isinstance(faculties.get("governance_judgement", {}), dict) else {}
+        self_state = faculties.get("self_subjectivity", {}) if isinstance(faculties.get("self_subjectivity", {}), dict) else {}
+
+        intent = _intent(prompt)
+        source = _body_after_instruction(prompt, intent)
+        previous = turns[-1] if turns else None
+        key_terms = [
+            _text(item.get("term"), 80)
+            for item in reading.get("key_terms", [])
+            if isinstance(item, dict) and item.get("term")
+        ][:8]
+        memories = memory.get("results", []) if isinstance(memory.get("results", []), list) else []
+        trusted = [
+            item for item in memories
+            if isinstance(item, dict)
+            and item.get("memory_type") == "trusted_semantic"
+            and item.get("content")
+            and item.get("source_refs")
+        ][:3]
+        refs = list(dict.fromkeys(
+            str(ref)
+            for item in trusted
+            for ref in item.get("source_refs", [])
+            if isinstance(ref, str)
+        ))[:8]
+        reply = ""
+        confidence = {"level": "low", "basis": "十分な根拠を確認できていません。", "verified": False}
+        used = {
+            "understanding_reading": ["意図・文章構造の分析"],
+            "thought_reasoning": [],
+            "knowledge_memory": ["現在の会話文脈と関連記録の検索"],
+            "emergence_expression": [],
+            "governance_judgement": ["根拠不足時の回答保留"],
+            "self_subjectivity": [],
+        }
+
+        if intent == "greeting":
+            reply = "こんにちは。何について話しましょうか？"
+            confidence = {"level": "high", "basis": "挨拶として判定しました。", "verified": True}
+        elif intent == "thanks":
+            reply = "どういたしまして。続きも一緒に整理できます。"
+            confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
+        elif intent == "self_description":
+            reply = (
+                "私はPECPです。現在は、形式的な計算・論理推論、文章の構造分析、"
+                "会話文脈の保持、記憶検索、仮説候補の生成、回答の根拠や不確実性の確認を行えます。"
+                "ただし、あらゆる質問に自由な文章で答えられる汎用言語モデルと同等の能力は、まだ確認できていません。"
+            )
+            used["self_subjectivity"].append("実装済み機能と限界の自己モデル")
+            confidence = {"level": "high", "basis": "現在の実装能力の説明です。", "verified": True}
+        elif intent == "summarize":
+            if not source and previous:
+                source = previous["user"]
+            if not source or len(source) < 20:
+                reply = "要約する文章を貼り付けてください。長い文章でも受け取れます。"
+            else:
+                summary = _extractive_summary(source)
+                reply = "要点は次のとおりです。\n" + summary
+                confidence = {"level": "medium", "basis": "入力文から重要度の高い文を抽出しています。新しい事実は追加していません。", "verified": False}
+        elif intent == "rewrite":
+            if not source or len(source) < 8:
+                reply = "整えたい文章を送ってください。意味を変えずに、表記や文のつながりを確認します。"
+            else:
+                polished = re.sub(r"[ \t]+", " ", source)
+                polished = re.sub(r"\s+([、。！？])", r"\1", polished)
+                polished = re.sub(r"([。！？]){2,}", r"\1", polished)
+                reply = "表記と空白を整えた案です。意味の変更や事実確認は行っていません。\n\n" + polished
+                confidence = {"level": "medium", "basis": "機械的な表記整形のみです。文章の意味や事実関係は別途確認が必要です。", "verified": False}
+        elif intent == "multi_condition":
+            rows = _requirements(prompt)
+            reply = "依頼から読み取れた項目を整理しました。"
+            if rows:
+                reply += "\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
+            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。実行可能性の検証はまだ行っていません。条件同士の整合性も確認していません。"
+            confidence = {"level": "medium", "basis": "入力に明記された項目の抽出です。項目間の矛盾は別途検証が必要です。", "verified": False}
+        elif intent == "organize":
+            rows = _requirements(source)
+            if not rows and previous:
+                rows = _requirements(previous["user"])
+            if rows:
+                reply = "内容を次の順に整理できます。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
+                confidence = {"level": "medium", "basis": "入力文の順序と明示された関係を使った整理です。", "verified": False}
+            else:
+                reply = "整理したい文章や条件を送ってください。目的・必須条件・制約・未確定事項に分けます。"
+        elif intent == "follow_up":
+            if previous:
+                topic = previous["user"][:180]
+                previous_reply = previous["assistant"][:320]
+                reply = (
+                    f"前の会話「{topic}」の続きとして受け取りました。\n"
+                    f"前回は「{previous_reply}」と回答しています。\n"
+                    "どの部分を詳しく扱うか、対象を一つ指定してください。"
+                )
+                confidence = {"level": "medium", "basis": "同じ会話の直近の発言と回答を参照しました。", "verified": True}
+            elif related:
+                item = related[0]
+                reply = (
+                    f"関連する過去の会話として「{item['user'][:160]}」が見つかりました。"
+                    "この話題の続きとして扱ってよいですか？"
+                )
+                confidence = {"level": "medium", "basis": "過去会話の語句の重なりによる候補検索です。", "verified": False}
+            else:
+                reply = "続きとして扱う対象が見つかりませんでした。どの話題についてでしょうか？"
+        elif intent == "ideation":
+            ideas = emergence.get("ideas", []) if isinstance(emergence.get("ideas", []), list) else []
+            proposals = []
+            for item in ideas[:3]:
+                if isinstance(item, dict):
+                    proposal = item.get("proposal") or item.get("title") or item.get("summary")
+                else:
+                    proposal = item if isinstance(item, str) else ""
+                if proposal:
+                    proposals.append(str(proposal)[:240])
+            if proposals:
+                reply = "入力の特徴を組み合わせた検討候補です。いずれも未検証の案です。\n" + "\n".join(f"{i}. {item}" for i, item in enumerate(proposals, 1))
+                used["emergence_expression"].append("入力特徴の組み合わせによる仮説候補")
+                confidence = {"level": "low", "basis": "生成候補であり、新規性・有効性は検証されていません。", "verified": False}
+            else:
+                reply = "現時点の入力だけでは、検討候補を作るための情報が不足しています。目的や対象をもう少し具体的に教えてください。"
+        elif reasoning.get("status") in {"computed", "solved", "proved"}:
+            result = reasoning.get("value", reasoning.get("solution", reasoning.get("result")))
+            if isinstance(result, dict) and "x" in result:
+                reply = f"解は x = {result['x']} です。"
+            elif result is not None:
+                reply = f"結果は {result} です。"
+            else:
+                reply = _text(reasoning.get("message"), 500) or "処理は完了しましたが、表示可能な結果がありません。"
+            if reasoning.get("status") == "proved":
+                verified = reasoning.get("verification", {}).get("valid") is True
+                reply += "\n証明の独立検証: " + ("有効です。" if verified else "有効性を確認できていません。")
+                confidence = {"level": "high" if verified else "low", "basis": "形式証明器の独立検証結果です。", "verified": verified}
+            else:
+                confidence = {"level": "high", "basis": "PECPの決定的な形式計算結果です。", "verified": True}
+            used["thought_reasoning"].append(_text(reasoning.get("method"), 100) or "形式推論")
+        elif intent == "question" and trusted:
+            item = trusted[0]
+            reply = "保存済みの検証済み記録では、次の内容が見つかりました。\n" + _text(item.get("content"), 1_200)
+            confidence = {"level": "medium", "basis": "PECPの検証済み記録を参照しています。今回の質問全体を網羅するとは限りません。", "verified": False}
+        elif intent == "compare":
+            if len(trusted) >= 2:
+                reply = "保存済みの記録から比較対象に関連する情報を見つけました。\n"
+                reply += "\n".join(f"- {item.get('content', '')[:450]}" for item in trusted[:2])
+                confidence = {"level": "medium", "basis": "保存済み記録に基づく部分比較です。", "verified": False}
+            else:
+                reply = "比較する2つの対象と、重視する基準を教えてください。根拠のない優劣は付けません。"
+        elif intent == "question":
+            if related:
+                item = related[0]
+                reply = (
+                    f"以前の会話に関連する記録が見つかりました。「{item['user'][:180]}」です。\n"
+                    "ただし、過去の会話は今回の質問の事実の根拠としては扱っていません。関連する文脈としてのみ参照しています。"
+                    "何を基準に確認したいか、もう少し具体的に教えてください。"
+                )
+                confidence = {"level": "low", "basis": "過去会話の関連候補です。事実の根拠としては扱っていません。", "verified": False}
+            else:
+                reply = "この質問に答えるための十分な根拠を、現在のPECPの記憶から確認できませんでした。対象や前提をもう少し具体的に教えてください。"
+        elif intent == "request" and len(_requirements(prompt)) > 1:
+            rows = _requirements(prompt)
+            reply = "依頼内容を整理しました。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
+            reply += "\n\nこの順序は入力上の並びであり、実行可能性の検証はまだ行っていません。"
+            confidence = {"level": "medium", "basis": "依頼文の要素を抽出しました。", "verified": False}
+        else:
+            if previous and len(prompt) <= 45:
+                reply = (
+                    f"前の話題「{previous['user'][:150]}」とのつながりを確認しました。"
+                    "この発言をその続きとして扱う意図で合っていますか？"
+                )
+                confidence = {"level": "medium", "basis": "直近の会話文脈を参照しました。", "verified": False}
+            else:
+                reply = (
+                    "入力を受け取りました。内容を正確に扱うため、目的か、最終的に知りたいことを一つ教えてください。"
+                )
+
+        if related and intent not in {"follow_up"}:
+            used["knowledge_memory"].append("別の会話にある関連記録の検索")
+        if key_terms:
+            used["understanding_reading"].append("重要語句の抽出")
+        if governance:
+            used["governance_judgement"].append("回答の根拠と不確実性の評価")
+        if self_state:
+            used["self_subjectivity"].append("実装状態との整合性確認")
+
+        metacognition = governance.get("metacognition", {}) if isinstance(governance.get("metacognition", {}), dict) else {}
+        evidence_assessment = {
+            "evidence_coverage_score": metacognition.get("evidence_coverage_score"),
+            "uncertainty_score": metacognition.get("uncertainty_score"),
+            "calibration_status": metacognition.get("calibration_status", "unavailable"),
+            "traceable_reference_count": metacognition.get("traceable_reference_count", 0),
+            "independent_check_count": metacognition.get("independent_check_count", 0),
+            "sample_count": metacognition.get("sample_count", 0),
+            "warning": metacognition.get("warning", "根拠評価は真偽確率ではありません。"),
+        }
+        detail = {
+            "intent": intent,
+            "confidence": confidence,
+            "evidence_assessment": evidence_assessment,
+            "evidence_refs": refs,
+            "relevant_memory_count": len(trusted),
+            "related_conversation_count": len(related),
+            "faculty_use": used,
+            "limitations": [
+                "この応答層はPECPの内部アルゴリズムに基づく構成・抽出・判断です。",
+                "汎用的な自由文生成モデルや、外部世界の最新情報検索を内蔵したものではありません。",
+            ],
+        }
+        return {
+            "reply": reply,
+            "details": detail,
+            "status": report.get("status", "unknown"),
+        }
