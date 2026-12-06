@@ -418,3 +418,38 @@ reconstruct the in-memory model, and other APIs that explicitly request all
 records may still perform full scans. The kernel remains a single-process
 reference implementation; this cursor is not a substitute for transactional
 multi-process storage or a production database.
+
+
+## 16. Federated public observation sources
+
+`FederatedPublicResearchAdapter` provides a read-only observation path across OpenAlex,
+Crossref, arXiv, and GitHub's public repository search endpoint. It is deliberately
+opt-in: importing PECP or constructing `PECPRuntime` makes no network requests.
+Use `register_public_research_sources()` to connect it to the uncertainty agenda, or
+`observe_public_research(query)` for an explicit one-shot collection.
+
+The federation stores compact metadata (title, authors, date, venue, description where
+available, and canonical URL), not full text. It records the provider query URLs and
+observation time in the journal, with per-provider success/failure status. Provider
+responses are untrusted data; API availability, search relevance, and factual truth are
+three different properties. A successful fetch is not a verified claim.
+
+Provider requests are sequential and bounded. OpenAlex is paced conservatively;
+Crossref public query requests are spaced by at least 1.1 seconds; arXiv requests by
+at least 3.1 seconds; GitHub Search requests by at least 6.1 seconds to remain below
+its unauthenticated search allowance. Retry-After and rate-limit reset headers are
+honored when supplied. Transient failures trigger bounded exponential cooldown, up to
+one hour. Partial provider success is retained; if all providers fail, no learning
+episode is written.
+
+The initial provider set is selected for public machine-readable metadata and
+predictable access without account credentials. It does not scrape private vendor
+search products or bypass authentication. Additional commercial-vendor sources must
+be separately reviewed for API availability, credentials, rate limits, retention
+rights, and licensing before being enabled. NVIDIA's official RSS service is excluded
+from the default federation because its published terms restrict use to non-commercial
+information purposes.
+
+This federation broadens the observation supply; it does not turn search results into
+trusted knowledge automatically. Candidate facts still require independent review,
+conflict handling, and any applicable freshness policy.
