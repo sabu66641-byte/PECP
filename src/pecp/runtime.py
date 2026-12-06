@@ -7,6 +7,7 @@ from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
 from .learning import SkillLearner
 from .online_learning import IncrementalExperienceLearner
+from .adapters import ObservationAdapterRegistry
 from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 
@@ -23,6 +24,7 @@ class PECPRuntime:
         self.reasoner = InternalReasoner()
         self.skill_learner = SkillLearner(self.kernel)
         self.online_learner = IncrementalExperienceLearner(self.kernel)
+        self.observation_adapters = ObservationAdapterRegistry()
         self.faculties = CognitiveArchitecture(self.kernel, self.skill_learner)
 
     def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
@@ -539,6 +541,119 @@ class PECPRuntime:
         """Run the legacy chronological holdout learner explicitly, not per live cycle."""
         return self.skill_learner.learn()
 
+    def register_observation_adapter(self, adapter: Any) -> dict:
+        """Explicitly allowlist an operator-provided passive observation adapter."""
+        return self.observation_adapters.register(adapter)
+
+    def run_active_observation_cycle(self, *, max_observations: int = 2) -> dict:
+        """Collect only passive measured samples requested by PECP's uncertainty agenda."""
+        import hashlib
+        import json
+
+        if not 0 <= max_observations <= 5:
+            raise ValueError("max_observations must be between 0 and 5")
+        if max_observations == 0:
+            return {"status": "disabled_by_budget", "collected": 0, "results": []}
+
+        agenda = self.online_learner.propose_next_observations(limit=10)
+        results = []
+        collected = 0
+        seen_refs = {
+            ref
+            for episode in self.kernel.episodes(limit=10_000)
+            for ref in episode.get("source_refs", [])
+        }
+
+        for item in agenda:
+            if collected >= max_observations:
+                break
+            family = item["task_family"]
+            adapter = self.observation_adapters.for_task_family(family)
+            if adapter is None:
+                results.append({
+                    "task_family": family,
+                    "status": "no_matching_adapter",
+                })
+                continue
+
+            request_core = {
+                "task_family": family,
+                "context_condition": item["context_condition"],
+                "action_to_measure": item["action_to_measure"],
+                "purpose": "reduce_uncertainty_using_a_new_passive_observation",
+            }
+            request_id = hashlib.sha256(
+                json.dumps(request_core, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            ).hexdigest()[:24]
+            request = {"request_id": request_id, **request_core}
+
+            try:
+                sample = adapter.observe(request)
+                if not isinstance(sample, dict):
+                    raise ValueError("adapter_sample_must_be_a_mapping")
+                action = sample.get("action")
+                if action != item["action_to_measure"]:
+                    raise ValueError("adapter_action_must_match_requested_action")
+                success = sample.get("success")
+                if not isinstance(success, bool):
+                    raise ValueError("adapter_must_return_a_measured_boolean_success")
+                if "outcome" not in sample:
+                    raise ValueError("adapter_outcome_required")
+                observed_context = sample.get("context", {})
+                if not isinstance(observed_context, dict):
+                    raise ValueError("adapter_context_must_be_a_mapping")
+                source_refs = sample.get("source_refs")
+                if (
+                    not isinstance(source_refs, list)
+                    or not source_refs
+                    or any(not isinstance(ref, str) or not self.kernel._valid_ref(ref)
+                           for ref in source_refs)
+                ):
+                    raise ValueError("adapter_requires_traceable_source_references")
+                if len(set(source_refs)) != len(source_refs):
+                    raise ValueError("adapter_source_references_must_be_unique")
+                duplicate_refs = sorted(set(source_refs).intersection(seen_refs))
+                if duplicate_refs:
+                    raise ValueError("adapter_source_reference_already_observed")
+                context = {**item["context_condition"], **observed_context}
+                episode = self.record_experience(
+                    task_family=family,
+                    context=context,
+                    action=action,
+                    outcome=sample["outcome"],
+                    success=success,
+                    source_refs=source_refs,
+                    labels=["active_observation", "adapter_" + adapter.adapter_id],
+                )
+                seen_refs.update(source_refs)
+                collected += 1
+                results.append({
+                    "task_family": family,
+                    "adapter_id": adapter.adapter_id,
+                    "status": "experience_integrated",
+                    "episode_id": episode["episode_id"],
+                    "online_update": episode["online_update"],
+                })
+            except Exception as exc:
+                results.append({
+                    "task_family": family,
+                    "adapter_id": getattr(adapter, "adapter_id", "unknown"),
+                    "status": "observation_rejected",
+                    "reason": type(exc).__name__ + ": " + str(exc)[:200],
+                })
+
+        status = "collected" if collected else (
+            "no_observation_agenda" if not agenda else "no_new_observation_collected"
+        )
+        return {
+            "status": status,
+            "agenda_size": len(agenda),
+            "collected": collected,
+            "results": results,
+            "adapter_registry": self.observation_adapters.overview(),
+            "authority": "passive_observation_only",
+        }
+
     def record_experience(
         self,
         *,
@@ -585,9 +700,13 @@ class PECPRuntime:
             candidate_id, reviewer=reviewer, ttl_seconds=ttl_seconds
         )
 
-    def run_once(self, max_proposals: int = 2) -> dict[str, Any]:
+    def run_once(
+        self, max_proposals: int = 2, *, max_observations: int = 2
+    ) -> dict[str, Any]:
         if not 1 <= max_proposals <= 3:
             raise ValueError("max_proposals must be between 1 and 3")
+        if not 0 <= max_observations <= 5:
+            raise ValueError("max_observations must be between 0 and 5")
 
         integrity = self.kernel.verify_journal()
         if not integrity.get("valid"):
@@ -692,6 +811,9 @@ class PECPRuntime:
             "batch_retraining_performed": False,
             "batch_validation": "available_on_demand_via_validate_batch_skills",
         }
+        report["active_observations"] = self.run_active_observation_cycle(
+            max_observations=max_observations
+        )
         report["online_learning"] = self.online_learner.report()
         report["active_observation_agenda"] = self.online_learner.propose_next_observations()
         report["learning"] = self.kernel.learning_metrics()
