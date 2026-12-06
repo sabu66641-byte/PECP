@@ -81,6 +81,12 @@ Run as a persistent process:
 python pecp_engine.py --continuous --interval 60
 ```
 
+Run an explicit federated public-metadata observation:
+
+```bash
+python pecp_engine.py --once --research-query "continual learning" --research-providers openalex,crossref,arxiv,github
+```
+
 The process resumes from the same journal after a restart. In Python, use `runtime.recommend_action("task_family", context)` to request an advisory recommendation. To enable active observation, explicitly register an operator-provided passive adapter with `runtime.register_observation_adapter(adapter)`; the continuous cycle will call only its `observe(request)` method for supported task families. PECP never dynamically loads generated adapters or executes suggested actions. Actual 24/7 availability still depends on a host, durable storage, observation sources, and an operator-configured restart policy. The GitHub Actions schedule is a periodic fallback, not a continuously running machine.
 
 See [Architecture](docs/architecture.md), [Continuous operation](docs/continuous-operation.md), and [Chaos–Cosmos research](docs/chaos-cosmos.md).

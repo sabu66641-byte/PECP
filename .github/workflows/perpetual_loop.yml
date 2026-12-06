@@ -5,6 +5,16 @@ on:
     # Low-frequency fallback only. Use --continuous on an always-on worker for a persistent process.
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      research_query:
+        description: "Optional public research query (metadata only)"
+        required: false
+        type: string
+      research_providers:
+        description: "Comma-separated providers: openalex,crossref,arxiv,github"
+        required: false
+        default: "openalex,crossref,arxiv,github"
+        type: string
 
 concurrency:
   group: pecp-periodic-continuity
@@ -32,10 +42,18 @@ jobs:
           python -m pip install -e ".[dev]"
           pytest
           python memory_kernel.py verify
-      - name: Run one API-independent continuity cycle
+      - name: Run one continuity cycle and optional public research observation
         env:
           PECP_MEMORY_PATH: data/pecp_memory.jsonl
-        run: python pecp_engine.py --once --memory data/pecp_memory.jsonl --max-proposals 2
+          RESEARCH_QUERY: ${{ inputs.research_query }}
+          RESEARCH_PROVIDERS: ${{ inputs.research_providers }}
+        run: |
+          if [ -n "$RESEARCH_QUERY" ]; then
+            python pecp_engine.py --once --memory data/pecp_memory.jsonl --max-proposals 2 \
+              --research-query "$RESEARCH_QUERY" --research-providers "$RESEARCH_PROVIDERS"
+          else
+            python pecp_engine.py --once --memory data/pecp_memory.jsonl --max-proposals 2
+          fi
       - name: Commit PECP's journal
         run: |
           git config user.name "github-actions[bot]"
