@@ -25,7 +25,9 @@ class PECPRuntime:
         self.skill_learner = SkillLearner(self.kernel)
         self.online_learner = IncrementalExperienceLearner(self.kernel)
         self.observation_adapters = ObservationAdapterRegistry()
-        self.faculties = CognitiveArchitecture(self.kernel, self.skill_learner)
+        self.faculties = CognitiveArchitecture(
+            self.kernel, self.skill_learner, self.online_learner
+        )
 
     def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
         """Process a text input through PECP's integrated six-faculty cognitive core."""
