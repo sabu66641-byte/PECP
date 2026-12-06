@@ -141,3 +141,43 @@ def test_registration_enables_passive_research_monitoring_without_immediate_netw
     assert result["adapter_id"] == "federated_public_research"
     assert runtime.observation_adapters.match("research_monitoring") is not None
     assert runtime.observation_adapters.match("technology_monitoring") is not None
+
+
+def test_provider_failure_enters_cooldown_and_prevents_immediate_retry(monkeypatch):
+    monkeypatch.setattr(public_sources, "_PROVIDER_LAST_REQUEST", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_FAILURES", {})
+    monkeypatch.setattr(public_sources, "_PROVIDER_COOLDOWN_UNTIL", {})
+    monkeypatch.setattr(public_sources.time, "sleep", lambda _: None)
+    calls = []
+
+    def broken(query, limit, timeout=8.0):
+        calls.append(query)
+        raise public_sources.PublicSourceError("provider_http_503")
+
+    monkeypatch.setitem(public_sources.PROVIDERS, "openalex", broken)
+    adapter = FederatedPublicResearchAdapter(providers=("openalex",))
+
+    first = adapter.observe({
+        "context_condition": {"query": "continual learning"},
+        "action_to_measure": "search",
+    })
+    second = adapter.observe({
+        "context_condition": {"query": "continual learning"},
+        "action_to_measure": "search",
+    })
+
+    assert first["outcome"]["providers"]["openalex"]["status"] == "unavailable"
+    assert second["outcome"]["providers"]["openalex"]["status"] == "cooldown"
+    assert len(calls) == 1
+
+
+def test_openalex_parser_normalizes_metadata_without_full_text(monkeypatch):
+    payload = b'{"results":[{"id":"https://openalex.org/W1","doi":"https://doi.org/10.1/example","title":"A result","publication_year":2026,"authorships":[{"author":{"display_name":"A. Author"}}],"primary_location":{"source":{"display_name":"Journal"}}}]}'
+    monkeypatch.setattr(public_sources, "_fetch", lambda *args, **kwargs: payload)
+
+    url, records = public_sources._openalex("continual learning", 3, timeout=4.0)
+
+    assert url.startswith("https://api.openalex.org/works?")
+    assert records[0]["title"] == "A result"
+    assert records[0]["authors"] == ["A. Author"]
+    assert "abstract" not in records[0]
