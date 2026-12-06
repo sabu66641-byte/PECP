@@ -135,6 +135,22 @@ def test_episode_rejects_unbounded_or_non_json_data(tmp_path):
         )
 
 
+def test_existing_episodes_suppress_empty_experience_memory_goal(tmp_path):
+    runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
+    runtime.record_experience(
+        task_family="test",
+        context={"fixture": True},
+        action="execute fixture",
+        outcome={"result": "recorded"},
+        success=True,
+    )
+    snapshot, records = runtime.reasoner.observe(runtime.kernel)
+    goals = runtime.reasoner.derive_goals(snapshot, records, limit=10)
+
+    assert snapshot.experience_count == 1
+    assert not any(goal["title"] == "Establish an episodic-experience evaluation" for goal in goals)
+
+
 def test_expired_facts_create_a_refresh_proposal_once(tmp_path, monkeypatch):
     path = tmp_path / "memory.jsonl"
     runtime = PECPRuntime(str(path))

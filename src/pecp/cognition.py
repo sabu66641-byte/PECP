@@ -132,7 +132,7 @@ class InternalReasoner:
                 "The benchmark reports reproducible task success, error rate, sample count, and retention separately; no skill is promoted without a passing test report and independent attestation.",
             )
 
-        if snapshot.kinds.get("experience", 0) == 0:
+        if snapshot.experience_count == 0 and snapshot.kinds.get("experience", 0) == 0:
             add(
                 "Establish an episodic-experience evaluation",
                 "Define how PECP records observations, actions, outcomes, context, and later retrieval as linked episodes.",

@@ -31,7 +31,7 @@ PECP updates **knowledge and experience state** independently of model-weight tr
 
 | Memory class | Incremental update | Promotion / use rule |
 |---|---|---|
-| Semantic knowledge | Versioned claims, provenance, evidence, freshness expiry, conflict links | Facts require structured claims, two traceable sources, and independent attestation |
+| Semantic knowledge | Versioned claims, provenance, evidence, freshness expiry, conflict links | Facts require structured claims, two distinct traceable evidence references, reviewer verification of source independence, and independent attestation |
 | Episodic experience | Context, action, prediction, outcome, success, timestamp, task family | Remains an observation; it is not automatically a trusted factual claim |
 | Procedural skill | Preconditions, steps, failure modes, executable tests, version | Requires held-out task tests and independent attestation |
 | Hypothesis | Prediction, uncertainty, validation plan, counterexamples | Remains untrusted until evaluated; a proposal is not a conclusion |
