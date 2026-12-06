@@ -1,7 +1,6 @@
 # PECP Chat Web
 
-A small Japanese chat interface that calls PECP's own `PECPRuntime.think()` method.
-It does not call an external LLM and does not claim to provide unrestricted natural-language generation.
+The web chat calls PECP's native `PECPRuntime.think()` and then coordinates the six returned faculties through `PECPDialogue`. It does not call an external LLM.
 
 ## Run locally
 
@@ -22,11 +21,30 @@ Set all of the following in the host environment:
 
 The server refuses non-loopback binding without `PECP_ACCESS_TOKEN`. The browser asks for the key and keeps it only in the current tab's session storage. Do not commit the key or put it in frontend source code.
 
-PECP writes conversation context and operational state to its append-only memory journal. The UI displays this clearly; do not enter passwords, access tokens, or other secrets. A single runtime/journal is shared by all authorized visitors to the same server. This first version is intended for one trusted operator, not a multi-user hosted service. Do not expose it publicly until per-user authentication and isolated memory partitions are implemented.
+Conversation messages are also stored in the browser's local storage (up to 30 conversations and 80 messages per conversation) and in PECP's append-only journal. Do not enter passwords, access tokens, or other secrets. Browser-local history and server journal history are separate: clearing one does not automatically clear the other.
+
+A single runtime/journal is shared by all authorized visitors to the same server. Related-conversation retrieval searches that shared journal. This deployment is intended for one trusted operator, not a multi-user hosted service. Do not expose it to unrelated users until per-user authentication, session ownership checks, and isolated memory partitions are implemented.
+
+## Dialogue pipeline
+
+Each chat request uses the six-faculty report:
+
+1. Understanding/reading: intent routing, lexical structure, and context cues.
+2. Thought/reasoning: existing bounded formal calculations and proof results.
+3. Knowledge/memory: trusted semantic records, episodes, and validated procedures.
+4. Emergence/expression: candidate ideas when the user explicitly requests ideation.
+5. Governance/judgement: abstention, confidence labels, and evidence boundaries.
+6. Self/subjectivity: the persistent operational self-model and implemented capability boundary.
+
+The dialogue layer records each user/assistant turn in the memory journal. It retrieves up to 16 same-session turns and passes a bounded recent transcript to the native runtime. It can also surface up to three lexical matches from other sessions; those matches are context candidates, not factual evidence. A response exposes its intent, confidence basis, evidence references, and which faculties were used.
+
+Long messages are capped at 12,000 characters. Summaries are extractive: they select salient sentences from the submitted text rather than generating a fully rewritten abstract. Text polishing currently normalizes spacing and punctuation only. Multi-condition requests are split into visible items, but their logical compatibility is not automatically proven.
 
 ## Current capability boundary
 
-The UI calls the native PECP runtime and shows a compact, inspectable summary of its outputs. The current runtime performs bounded symbolic reasoning, lexical/context analysis, memory retrieval, candidate generation, and governance checks. It is not yet a general-purpose conversational language model. The response composer intentionally reports this boundary rather than fabricating free-form answers.
+This update makes the existing algorithms work together as a more useful, traceable dialogue workflow. It does **not** create a pretrained natural-language model. Open-domain factual answers, fluent paraphrase, general translation, complex open-ended reasoning, and unrestricted creative writing remain limited. Unknown questions should be clarified or left unanswered rather than fabricated.
+
+It would be inaccurate to claim that this system currently exceeds ChatGPT or other general-purpose conversational models. That requires independent, blinded evaluation on broad language, reasoning, long-context, factuality, and calibration benchmarks. The present tests validate defined software behaviors, not superiority over other AI systems.
 
 ## Tests
 
