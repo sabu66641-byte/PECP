@@ -26,7 +26,7 @@ The scheduled workflow runs a bounded single cycle and commits journal changes. 
 
 ## Fresh external information
 
-PECP can incrementally update what it has observed; it cannot know events that no observation source has delivered. An authorized adapter should call `PECPRuntime.record_experience(...)` with a task family, context, action, outcome, and traceable source references. The raw episode remains untrusted. A fact candidate still needs two traceable sources and independent reviewer attestation.
+PECP can incrementally update what it has observed; it cannot know events that no observation source has delivered. An authorized adapter should call `PECPRuntime.record_experience(...)` with a task family, context, action, outcome, and traceable source references. The raw episode remains untrusted. A fact candidate still needs two traceable sources and independent reviewer attestation. Freshness TTLs are opt-in per fact, not guessed automatically. The current `PECP_TRUSTED_REVIEWERS` environment allowlist is a local authorization gate, not cryptographic identity verification.
 
 ## Operational limitation
 

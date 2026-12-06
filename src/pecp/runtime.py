@@ -134,7 +134,9 @@ class PECPRuntime:
                     "queued": counts["queued"],
                     "stale_facts": len(stale_facts),
                 },
-                success=True,
+                # Runtime execution telemetry is not a task-learning success
+                # label; keep it out of external task success-rate metrics.
+                success=None,
                 labels=["internal_cycle", "machine_observed"],
             )
             report["experience_id"] = episode["episode_id"]

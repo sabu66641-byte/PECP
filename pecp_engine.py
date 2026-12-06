@@ -45,8 +45,15 @@ def main() -> int:
             runner = ContinuousRunner(
                 runtime,
                 interval_seconds=args.interval,
+                max_backoff_seconds=max(900.0, args.interval),
                 max_proposals=args.max_proposals,
             )
+
+            def on_report(report: dict) -> None:
+                # Idle polls are intentionally quiet; only state-changing cycles
+                # need to produce persistent service logs.
+                if report.get("status") != "idle":
+                    _emit(report)
 
             def on_error(exc: Exception, delay: float) -> None:
                 print(
@@ -63,7 +70,7 @@ def main() -> int:
             result = runner.run(
                 stop_event=stop_event,
                 max_cycles=args.max_cycles,
-                on_report=_emit,
+                on_report=on_report,
                 on_error=on_error,
             )
             _emit(result)

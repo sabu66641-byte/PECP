@@ -40,8 +40,8 @@ The key difference is **incremental, versioned state evolution**, not periodic r
 - Persistent, append-only, SHA-256 hash-chained memory.
 - Episodic records for context, action, outcome, success, and predicted success.
 - Rolling success and prediction-accuracy metrics, including per-task-family breakdowns.
-- Expiry of independently attested, time-sensitive facts; expired facts are excluded from trusted retrieval.
-- Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation.
+- Optional expiry windows for independently attested, time-sensitive facts; a reviewer must set the TTL, and expired facts are excluded from trusted retrieval.
+- Fresh knowledge replacement remains subject to provenance, conflict checks, validation, and independent reviewer attestation. The current reviewer allowlist is configuration-based, not cryptographic proof of a person's identity.
 - Continuous process mode with graceful SIGINT/SIGTERM handling and exponential backoff for transient I/O failures.
 - Read-only idle polling to avoid unbounded journal growth when there is no new work.
 

@@ -173,6 +173,8 @@ def test_runtime_records_measured_cycle_experience_and_idle_is_read_only(tmp_pat
     assert first["status"] == "completed"
     assert first["experience_id"]
     assert first["learning"]["episodes_observed"] == 1
+    assert first["learning"]["scored_episodes"] == 0
+    assert first["learning"]["success_rate"] is None
 
     for _ in range(10):
         result = runtime.run_once()
