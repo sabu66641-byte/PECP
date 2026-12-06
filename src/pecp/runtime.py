@@ -100,11 +100,11 @@ class PECPRuntime:
 
     def train_native_transformer(self, *, epochs: int = 1, batch_size: int = 8,
                                  max_steps: int = 100, seed: int = 17,
-                                 vocab_size: int = 512) -> dict:
+                                 vocab_size: int = 512, resume: bool = False) -> dict:
         """Train PECP's own decoder-only Transformer using only approved local data."""
         return self.native_transformer.fit(
             self.native_model_dataset, epochs=epochs, batch_size=batch_size,
-            max_steps=max_steps, seed=seed, vocab_size=vocab_size,
+            max_steps=max_steps, seed=seed, vocab_size=vocab_size, resume=resume,
         )
 
     def evaluate_native_transformer(self) -> dict:
