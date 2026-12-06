@@ -30,7 +30,11 @@ def main() -> int:
     parser.add_argument("--max-proposals", type=int, default=2)
     parser.add_argument("--interval", type=float, default=60.0, help="Seconds between continuous cycles")
     parser.add_argument("--max-cycles", type=int, help="Optional finite cycle limit for service checks")
+    parser.add_argument("--research-query", action="append", default=[], help="Explicitly observe public research metadata for this query; may be repeated")
+    parser.add_argument("--research-providers", default="openalex,crossref,arxiv,github", help="Comma-separated public provider IDs")
     args = parser.parse_args()
+    if args.continuous and args.research_query:
+        parser.error("--research-query is supported in one-shot mode only")
 
     try:
         runtime = PECPRuntime(args.memory)
@@ -76,7 +80,20 @@ def main() -> int:
             _emit(result)
             return 0
 
+        research = []
+        if args.research_query:
+            providers = tuple(
+                item.strip() for item in args.research_providers.split(",") if item.strip()
+            )
+            if not providers:
+                raise ValueError("at_least_one_research_provider_required")
+            research = [
+                runtime.observe_public_research(query, providers=providers)
+                for query in args.research_query
+            ]
         result = runtime.run_once(max_proposals=args.max_proposals)
+        if research:
+            result["public_research_observations"] = research
         _emit(result)
         return 0
     except (OSError, ValueError, RuntimeError) as exc:
