@@ -554,6 +554,15 @@ class PECPRuntime:
             raise ValueError("max_observations must be between 0 and 5")
         if max_observations == 0:
             return {"status": "disabled_by_budget", "collected": 0, "results": []}
+        registry = self.observation_adapters.overview()
+        if registry["registered_adapter_count"] == 0:
+            return {
+                "status": "no_adapters_registered",
+                "collected": 0,
+                "results": [],
+                "adapter_registry": registry,
+                "authority": "passive_observation_only",
+            }
 
         agenda = self.online_learner.propose_next_observations(limit=10)
         results = []
