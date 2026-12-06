@@ -568,13 +568,14 @@ class PECPRuntime:
             if collected >= max_observations:
                 break
             family = item["task_family"]
-            adapter = self.observation_adapters.for_task_family(family)
-            if adapter is None:
+            matched = self.observation_adapters.match(family)
+            if matched is None:
                 results.append({
                     "task_family": family,
                     "status": "no_matching_adapter",
                 })
                 continue
+            adapter_id, adapter = matched
 
             request_core = {
                 "task_family": family,
@@ -589,6 +590,16 @@ class PECPRuntime:
 
             try:
                 sample = adapter.observe(request)
+            except Exception as exc:
+                results.append({
+                    "task_family": family,
+                    "adapter_id": adapter_id,
+                    "status": "adapter_failed",
+                    "reason": type(exc).__name__ + ": " + str(exc)[:200],
+                })
+                continue
+
+            try:
                 if not isinstance(sample, dict):
                     raise ValueError("adapter_sample_must_be_a_mapping")
                 action = sample.get("action")
@@ -605,42 +616,52 @@ class PECPRuntime:
                 source_refs = sample.get("source_refs")
                 if (
                     not isinstance(source_refs, list)
-                    or not source_refs
+                    or not 1 <= len(source_refs) <= 20
                     or any(not isinstance(ref, str) or not self.kernel._valid_ref(ref)
                            for ref in source_refs)
                 ):
-                    raise ValueError("adapter_requires_traceable_source_references")
+                    raise ValueError("adapter_requires_1_to_20_traceable_source_references")
                 if len(set(source_refs)) != len(source_refs):
                     raise ValueError("adapter_source_references_must_be_unique")
                 duplicate_refs = sorted(set(source_refs).intersection(seen_refs))
                 if duplicate_refs:
                     raise ValueError("adapter_source_reference_already_observed")
                 context = {**item["context_condition"], **observed_context}
-                episode = self.record_experience(
-                    task_family=family,
-                    context=context,
-                    action=action,
-                    outcome=sample["outcome"],
-                    success=success,
-                    source_refs=source_refs,
-                    labels=["active_observation", "adapter_" + adapter.adapter_id],
+                # Preflight JSON compatibility before calling the persistence layer.
+                json.dumps(
+                    {"context": context, "outcome": sample["outcome"]},
+                    ensure_ascii=False,
+                    allow_nan=False,
                 )
-                seen_refs.update(source_refs)
-                collected += 1
+            except (TypeError, ValueError, KeyError) as exc:
                 results.append({
                     "task_family": family,
-                    "adapter_id": adapter.adapter_id,
-                    "status": "experience_integrated",
-                    "episode_id": episode["episode_id"],
-                    "online_update": episode["online_update"],
-                })
-            except Exception as exc:
-                results.append({
-                    "task_family": family,
-                    "adapter_id": getattr(adapter, "adapter_id", "unknown"),
+                    "adapter_id": adapter_id,
                     "status": "observation_rejected",
                     "reason": type(exc).__name__ + ": " + str(exc)[:200],
                 })
+                continue
+
+            # Persistence and journal-integrity errors deliberately propagate.
+            # An adapter cannot turn a storage failure into an ordinary rejection.
+            episode = self.record_experience(
+                task_family=family,
+                context=context,
+                action=action,
+                outcome=sample["outcome"],
+                success=success,
+                source_refs=source_refs,
+                labels=["active_observation", "adapter_" + adapter_id],
+            )
+            seen_refs.update(source_refs)
+            collected += 1
+            results.append({
+                "task_family": family,
+                "adapter_id": adapter_id,
+                "status": "experience_integrated",
+                "episode_id": episode["episode_id"],
+                "online_update": episode["online_update"],
+            })
 
         status = "collected" if collected else (
             "no_observation_agenda" if not agenda else "no_new_observation_collected"
