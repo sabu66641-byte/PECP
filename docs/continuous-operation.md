@@ -54,6 +54,20 @@ result = runtime.observe_public_research("continual learning", per_provider=5)
 print(result["provider_count"], result["result_count"])
 ```
 
+For direct CLI use, pass one or more explicit queries:
+
+```bash
+python pecp_engine.py --once \
+  --research-query "continual learning" \
+  --research-query "causal inference" \
+  --research-providers openalex,crossref,arxiv,github
+```
+
+The GitHub Actions workflow also accepts an optional `research_query` input on
+manual dispatch. Scheduled runs remain network-free unless a query is explicitly
+provided; this avoids silently consuming public API quotas or collecting a topic
+the operator did not choose.
+
 The adapter makes serial, bounded requests, caps response bytes and result counts, applies
 provider-specific pacing (including a 3.1-second arXiv interval and a conservative
 GitHub Search interval), honors Retry-After / rate-limit reset headers, and applies
