@@ -219,7 +219,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
  function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
- function setConnection(text){$("connection").textContent=text;const online=text==="オンライン"||text==="接続中";document.querySelector(".status-dot").classList.toggle("offline",!online)}
+ function setConnection(text){$("connection").textContent=text;const online=text==="オンライン"||text==="接続中"||text==="応答中";document.querySelector(".status-dot").classList.toggle("offline",!online)}
  function closeSidebar(){$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show")}
  function createConversation(){
   const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;render();closeSidebar();content.scrollTop=0;
