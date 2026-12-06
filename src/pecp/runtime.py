@@ -6,6 +6,7 @@ from typing import Any
 from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
 from .learning import SkillLearner
+from .online_learning import IncrementalExperienceLearner
 from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 
@@ -21,6 +22,7 @@ class PECPRuntime:
         self.kernel = ContinuityMemoryKernel(memory_path)
         self.reasoner = InternalReasoner()
         self.skill_learner = SkillLearner(self.kernel)
+        self.online_learner = IncrementalExperienceLearner(self.kernel)
         self.faculties = CognitiveArchitecture(self.kernel, self.skill_learner)
 
     def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
@@ -511,8 +513,31 @@ class PECPRuntime:
         return self.faculties.reasoner.plan(steps)
 
     def recommend_action(self, task_family: str, context: dict) -> dict:
-        """Return a validated, non-executable skill recommendation."""
-        return self.skill_learner.recommend(task_family, context)
+        """Prefer continuously updated observations; fall back to a validated batch skill."""
+        online = self.online_learner.recommend_action(task_family, context)
+        if online.get("status") == "recommendation":
+            return online
+        legacy = self.skill_learner.recommend(task_family, context)
+        if legacy.get("status") == "recommendation":
+            legacy["fallback_reason"] = online.get("status")
+            return legacy
+        return online
+
+    def predict_outcome(self, task_family: str, context: dict, action: str) -> dict:
+        """Predict from incremental history; never execute the proposed action."""
+        return self.online_learner.predict_outcome(task_family, context, action)
+
+    def online_learning_report(self) -> dict:
+        """Inspect incremental learning, calibration, uncertainty, and drift."""
+        return self.online_learner.report()
+
+    def propose_next_observations(self, *, limit: int = 3) -> list[dict]:
+        """Return an advisory agenda for collecting informative environment outcomes."""
+        return self.online_learner.propose_next_observations(limit=limit)
+
+    def validate_batch_skills(self) -> dict:
+        """Run the legacy chronological holdout learner explicitly, not per live cycle."""
+        return self.skill_learner.learn()
 
     def record_experience(
         self,
@@ -523,20 +548,36 @@ class PECPRuntime:
         outcome: Any,
         success: bool | None = None,
         predicted_success: bool | None = None,
+        predicted_probability: float | None = None,
         source_refs: list[str] | None = None,
         labels: list[str] | None = None,
     ) -> dict:
-        """Ingest a measured episode from PECP or an authorized environment adapter."""
-        return self.kernel.record_episode(
+        """Ingest one measured episode and update PECP's online model immediately."""
+        prediction = None
+        if predicted_probability is None:
+            prediction = self.online_learner.predict_outcome(task_family, context, action)
+            predicted_probability = prediction.get("probability")
+        prediction_method = (
+            "environment_supplied_probability"
+            if prediction is None and predicted_probability is not None
+            else prediction.get("method") if prediction else None
+        )
+        if predicted_success is None and predicted_probability is not None:
+            predicted_success = float(predicted_probability) >= 0.5
+        episode = self.kernel.record_episode(
             task_family=task_family,
             context=context,
             action=action,
             outcome=outcome,
             success=success,
             predicted_success=predicted_success,
+            predicted_probability=predicted_probability,
+            prediction_method=prediction_method,
             source_refs=source_refs,
             labels=labels,
         )
+        update = self.online_learner.observe_persisted(episode)
+        return {**episode, "online_prediction": prediction, "online_update": update}
 
     def set_fact_freshness(self, candidate_id: str, *, reviewer: str, ttl_seconds: int) -> dict:
         """Expire time-sensitive trusted facts and require fresh evidence for replacement."""
@@ -552,8 +593,14 @@ class PECPRuntime:
         if not integrity.get("valid"):
             raise RuntimeError("memory_journal_integrity_failed")
 
+        self.online_learner.sync()
         snapshot, records = self.reasoner.observe(self.kernel)
-        proposals = self.reasoner.derive_goals(snapshot, records, max_proposals)
+        emergent_hypotheses = self.online_learner.hypothesis_proposals(limit=max_proposals)
+        state_gap_goals = self.reasoner.derive_goals(snapshot, records, max_proposals)
+        proposals = (
+            emergent_hypotheses
+            + state_gap_goals[: max(0, max_proposals - len(emergent_hypotheses))]
+        )[:max_proposals]
         counts = {
             "proposals_generated": 0,
             "queued": 0,
@@ -638,10 +685,15 @@ class PECPRuntime:
             )
             report["experience_id"] = episode["episode_id"]
             self.kernel._append("cycle_completed", report, "PECP")
-        skill_learning = self.skill_learner.learn()
-        report["skill_learning"] = skill_learning
-        if skill_learning["skills_learned"]:
-            report["status"] = "completed"
+        # Ordinary continuity cycles never refit the historical batch learner.
+        # Each new scored episode has already updated the online model incrementally.
+        report["skill_learning"] = {
+            "status": "not_run_incremental_learning_is_primary",
+            "batch_retraining_performed": False,
+            "batch_validation": "available_on_demand_via_validate_batch_skills",
+        }
+        report["online_learning"] = self.online_learner.report()
+        report["active_observation_agenda"] = self.online_learner.propose_next_observations()
         report["learning"] = self.kernel.learning_metrics()
         report["journal"] = self.kernel.verify_journal()
         return report
