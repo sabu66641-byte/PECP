@@ -194,7 +194,7 @@ def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
         "faculty_status": faculty_status,
         "reasoning": reasoning,
         "key_terms": key_terms,
-        "memory_count": len(memory_results),
+        "memory_count": len(memory_results) if memory_results else (memory.get("result_count", 0) if isinstance(memory.get("result_count", 0), int) else 0),
         "emergence_candidates": ideas,
         "response_mode": response_mode,
         "epistemic_boundary": _short(report.get("epistemic_boundary"), 500),
