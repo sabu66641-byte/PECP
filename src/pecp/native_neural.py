@@ -6,6 +6,7 @@ inference endpoint, or external language-model provider is used.
 from __future__ import annotations
 
 from collections import Counter
+import hashlib
 import json
 import math
 import os
@@ -518,6 +519,12 @@ class NativeTransformerTrainer:
             previous = self.training_state.get("best_validation_loss")
             if previous is None or validation_loss < previous:
                 self.training_state["best_validation_loss"] = validation_loss
+        dataset_digest = hashlib.sha256()
+        for row in dataset.documents():
+            text_digest = hashlib.sha256(row.text.encode("utf-8")).hexdigest()
+            dataset_digest.update(
+                f"{row.split}:{row.document_id}:{row.source}:{text_digest}\\n".encode("utf-8")
+            )
         self.training_state.update({
             "last_train_loss": sum(losses) / len(losses) if losses else None,
             "last_validation": evaluation,
@@ -525,6 +532,7 @@ class NativeTransformerTrainer:
             "tokenizer": tokenizer_report,
             "train_documents": len(train_rows),
             "validation_documents": len(validation_rows),
+            "dataset_fingerprint": dataset_digest.hexdigest(),
             "external_model_required": False,
         })
         return {
