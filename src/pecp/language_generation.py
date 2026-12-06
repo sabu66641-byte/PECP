@@ -139,7 +139,7 @@ class OptionalLanguageRealizer:
         data = {
             "current_user_message": prompt[:12_000],
             "recent_conversation": history,
-            "approved_pe cp_reply": draft,
+            "approved_pecp_reply": draft,
             "PECP_decision": details.get("intent", "unknown"),
             "confidence_basis": (details.get("confidence") or {}).get("basis", ""),
             "evidence_references": details.get("evidence_refs", []),
