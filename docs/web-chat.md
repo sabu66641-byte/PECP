@@ -36,7 +36,7 @@ Each request uses the six-faculty report:
 5. Governance/judgement: evidence assessment, uncertainty, and abstention.
 6. Self/subjectivity: persistent operational self-model and capability boundary.
 
-The dialogue layer records both user and assistant turns. It retrieves up to 16 turns from the current session, includes a bounded recent transcript in the native runtime request, and can surface up to three lexical matches from other sessions. Cross-session matches are context candidates, never factual evidence. The chat response API retains an internal trace, but the normal chat UI does not display a details panel below each message.
+The dialogue layer records both user and assistant turns. It retrieves up to 16 turns from the current session and includes a bounded recent transcript in the native runtime request. Live replies do not search other sessions for lexical overlap or announce that an unrelated past conversation was found. The chat response API retains an internal trace, but the normal chat UI does not display a details panel below each message.
 
 Long messages are capped at 12,000 characters. Current built-in summarization is extractive. Current built-in text polishing normalizes whitespace and punctuation. Multi-condition requests are decomposed into items, but arbitrary natural-language constraint compatibility is not proven.
 
@@ -56,7 +56,7 @@ Without a configured endpoint and model, the chat stays in internal fallback mod
 
 ## Capability boundary
 
-This dialogue orchestration combines existing PECP faculties more coherently and improves turn handling. It does **not** create a self-contained, general-purpose neural language model. Built-in open-domain factual answers, unrestricted fluent paraphrase, general translation, and broad creative writing remain limited. A surface-realization endpoint can improve phrasing but does not turn PECP into an ASI or prove superiority over general-purpose models.
+This dialogue orchestration combines existing PECP faculties and improves same-session context handling. The native response composer is still rule-based and does **not** provide ChatGPT-level open-domain conversational generation. Built-in open-domain factual answers, unrestricted fluent paraphrase, general translation, and broad creative writing remain limited. An optional language model can improve wording and conversational range, but requires explicit provider configuration and sends the current message plus recent conversation history to that provider. It does not turn PECP into an ASI or prove superiority over general-purpose models.
 
 No claim of exceeding ChatGPT or other general-purpose conversational models is made. Such a claim requires independent, blinded evaluation across broad language, reasoning, long-context retrieval, transfer, factuality, calibration, and safety tasks.
 
