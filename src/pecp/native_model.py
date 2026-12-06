@@ -47,17 +47,21 @@ class NativeModelDataset:
         self,
         *,
         validation_percent: int = 20,
-        max_documents: int = 10_000,
-        max_document_chars: int = 50_000,
+        max_documents: int = 2_000,
+        max_document_chars: int = 20_000,
+        max_total_characters: int = 500_000,
     ) -> None:
         if not 1 <= validation_percent <= 50:
             raise ValueError("validation_percent_must_be_between_1_and_50")
-        if max_documents < 1 or max_document_chars < 1:
+        if min(max_documents, max_document_chars, max_total_characters) < 1:
             raise ValueError("dataset_limits_must_be_positive")
         self.validation_percent = validation_percent
         self.max_documents = max_documents
         self.max_document_chars = max_document_chars
+        self.max_total_characters = max_total_characters
         self._documents: dict[str, NativeModelDocument] = {}
+        self._content_splits: dict[str, str] = {}
+        self._total_characters = 0
 
     def add_document(
         self,
@@ -83,6 +87,7 @@ class NativeModelDataset:
             raise ValueError("split_must_be_train_or_validation")
 
         normalized = text.strip()
+        content_digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
         digest = hashlib.sha256(
             (source.strip() + "\0" + normalized).encode("utf-8")
         ).hexdigest()
@@ -95,12 +100,16 @@ class NativeModelDataset:
             raise ValueError("document_id_must_be_1_to_100_characters")
 
         if split is None:
-            bucket = int(digest[:8], 16) % 100
+            bucket = int(content_digest[:8], 16) % 100
             assigned_split = (
                 "validation" if bucket < self.validation_percent else "train"
             )
         else:
             assigned_split = split
+
+        prior_split = self._content_splits.get(content_digest)
+        if prior_split is not None and prior_split != assigned_split:
+            raise ValueError("duplicate_content_crosses_data_splits")
 
         existing = self._documents.get(item_id)
         if existing is not None:
@@ -118,6 +127,8 @@ class NativeModelDataset:
             }
         if len(self._documents) >= self.max_documents:
             raise ValueError("dataset_document_limit_reached")
+        if self._total_characters + len(normalized) > self.max_total_characters:
+            raise ValueError("dataset_total_character_limit_reached")
 
         self._documents[item_id] = NativeModelDocument(
             document_id=item_id,
@@ -125,6 +136,8 @@ class NativeModelDataset:
             text=normalized,
             split=assigned_split,
         )
+        self._content_splits[content_digest] = assigned_split
+        self._total_characters += len(normalized)
         return {
             "status": "added",
             "document_id": item_id,
@@ -150,6 +163,7 @@ class NativeModelDataset:
             "validation_documents": sum(item.split == "validation" for item in rows),
             "character_count": sum(len(item.text) for item in rows),
             "validation_percent": self.validation_percent,
+            "max_total_characters": self.max_total_characters,
             "automatic_live_conversation_ingestion": False,
             "authorization_required": True,
         }
@@ -162,6 +176,7 @@ class NativeModelDataset:
             "validation_percent": self.validation_percent,
             "max_documents": self.max_documents,
             "max_document_chars": self.max_document_chars,
+            "max_total_characters": self.max_total_characters,
             "documents": [
                 {
                     "document_id": row.document_id,
@@ -184,6 +199,7 @@ class NativeModelDataset:
             validation_percent=int(payload["validation_percent"]),
             max_documents=int(payload["max_documents"]),
             max_document_chars=int(payload["max_document_chars"]),
+            max_total_characters=int(payload["max_total_characters"]),
         )
         rows = payload.get("documents")
         if not isinstance(rows, list) or len(rows) > dataset.max_documents:
@@ -217,7 +233,7 @@ class NativeCharacterLanguageModel:
         *,
         order: int = 4,
         smoothing: float = 0.5,
-        max_contexts: int = 250_000,
+        max_contexts: int = 50_000,
     ) -> None:
         if not 1 <= order <= 8:
             raise ValueError("order_must_be_between_1_and_8")
