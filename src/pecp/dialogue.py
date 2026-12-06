@@ -124,7 +124,7 @@ def _intent(prompt: str) -> str:
         return "follow_up"
     if source.count("\n") >= 2 or sum(source.count(mark) for mark in ("条件", "ただし", "必須", "優先", "なお")) >= 2:
         return "multi_condition"
-    if any(x in source for x in ("？", "?", "なぜ", "どうして", "とは", "教えて", "説明して")):
+    if any(x in source for x in ("？", "?", "なぜ", "どうして", "とは", "教えて", "説明して", "方法", "知りたい", "どのように")):
         return "question"
     return "request" if any(x in source for x in ("してください", "してほしい", "お願いします", "作って", "考えて", "実装")) else "statement"
 
@@ -304,7 +304,7 @@ class PECPDialogue:
             reply = "依頼から読み取れた項目を整理しました。"
             if rows:
                 reply += "\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
-            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。"
+            reply += "\n\n条件の優先順位や、明記されていない前提は推測で補っていません。抽出した項目の実行可能性や相互整合性の検証はまだ行っていません。"
             confidence = {"level": "medium", "basis": "入力に明記された項目の抽出です。項目間の矛盾は別途検証が必要です。", "verified": False}
         elif intent == "organize":
             rows = _requirements(source)
