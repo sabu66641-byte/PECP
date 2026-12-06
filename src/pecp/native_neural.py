@@ -323,7 +323,7 @@ class NativeDecoderOnlyTransformer:
                 window = generated[-self.config["max_seq_len"]:]
                 inputs = torch.tensor([window], dtype=torch.long)
                 logits = self._model(inputs)[0, -1, :] / temperature
-                logits[:BYTE_OFFSET] = float("-inf")
+                logits[:EOS_ID] = float("-inf")
                 values, indices = torch.topk(logits, min(top_k, logits.numel()))
                 probabilities = torch.softmax(values, dim=-1)
                 chosen = int(indices[torch.multinomial(probabilities, 1, generator=generator)].item())
@@ -435,15 +435,21 @@ class NativeTransformerTrainer:
             tokenizer.encode(row.text, add_special_tokens=True)
             for row in validation_rows
         ]
-        train_windows = [
-            (sequence, offset)
-            for sequence in train_sequences
-            for offset in range(max(1, len(sequence) - 1))
-        ]
+        # Reservoir sampling keeps the window index bounded even for a large corpus.
+        train_windows: list[tuple[list[int], int]] = []
+        seen_windows = 0
+        for sequence in train_sequences:
+            for offset in range(max(1, len(sequence) - 1)):
+                seen_windows += 1
+                candidate = (sequence, offset)
+                if len(train_windows) < max_examples_per_epoch:
+                    train_windows.append(candidate)
+                else:
+                    slot = rng.randrange(seen_windows)
+                    if slot < max_examples_per_epoch:
+                        train_windows[slot] = candidate
         if not train_windows:
             raise ValueError("native_transformer_training_sequences_too_short")
-        if len(train_windows) > max_examples_per_epoch:
-            train_windows = rng.sample(train_windows, max_examples_per_epoch)
         model.train()
         losses: list[float] = []
         step = 0
