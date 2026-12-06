@@ -178,11 +178,11 @@ class PECPRuntime:
         }
         import json
         model_prompt = (
-            "PECP_CONTEXT\\n"
+            "PECP_CONTEXT\n"
             + json.dumps(model_context, ensure_ascii=False, sort_keys=True)[:1_200]
-            + "\\nUSER_INPUT\\n"
+            + "\nUSER_INPUT\n"
             + prompt[:500]
-            + "\\nCANDIDATE_CONTINUATION\\n"
+            + "\nCANDIDATE_CONTINUATION\n"
         )
         candidate = self.generate_native_transformer_candidate(
             model_prompt, max_new_tokens=max_new_tokens, temperature=temperature,
