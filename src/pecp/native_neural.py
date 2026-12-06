@@ -445,6 +445,7 @@ class NativeTransformerTrainer:
                 model._model.parameters(), lr=self.learning_rate,
                 weight_decay=self.weight_decay,
             )
+        config = dict(model.config)
         rng = random.Random(seed)
         train_sequences = [
             tokenizer.encode(row.text, add_special_tokens=True)
