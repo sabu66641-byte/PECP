@@ -296,7 +296,9 @@ class PECPDialogue:
             if (turn["user"], turn["assistant"]) not in browser_keys
         ]
         turns = (older_journal_turns + browser_turns)[-MAX_HISTORY_TURNS:]
-        related = self.related_history(kernel, prompt, session_id)
+        # Live dialogue uses only this session's transcript. Cross-session
+        # lexical matching caused intrusive, canned "related conversation" replies.
+        related: list[dict] = []
         context_parts = []
         for turn in turns[-8:]:
             context_parts.append("ユーザー: " + turn["user"])
@@ -304,9 +306,6 @@ class PECPDialogue:
                 context_parts.append("PECP: " + turn["assistant"])
             if turn.get("provenance") == "unverified_browser_transcript":
                 context_parts.append("（端末に保存された未検証の会話文脈。事実の根拠ではない）")
-        for item in related:
-            context_parts.append("過去の関連会話: " + item["user"])
-            context_parts.append("その時のPECPの回答: " + item["assistant"])
         prior_text = "\n".join(context_parts)[-MAX_CONTEXT_CHARS:]
         history_source = (
             "server_journal_plus_browser_context" if journal_turns and browser_turns
@@ -389,7 +388,7 @@ class PECPDialogue:
             if any(word in prompt for word in ("元気", "調子")):
                 reply = "人のような体調や気分はありませんが、今は正常に応答できています。あなたはどうですか？"
             else:
-                reply = "今はあなたのメッセージを読み、前の会話とのつながりを整理しています。"
+                reply = "今はここで、あなたの話を聞いています。"
             confidence = {"level": "high", "basis": "現在のシステム状態と処理内容についての説明です。", "verified": True}
         elif intent == "personal_share":
             affect = reading.get("affect_appraisal", {}) if isinstance(reading.get("affect_appraisal", {}), dict) else {}
@@ -502,7 +501,7 @@ class PECPDialogue:
             used["thought_reasoning"].append(_text(reasoning.get("method"), 100) or "形式推論")
         elif intent == "question" and trusted:
             item = trusted[0]
-            reply = "保存済みの検証済み記録では、次の内容が見つかりました。\n" + _text(item.get("content"), 1_200)
+            reply = _text(item.get("content"), 1_200)
             confidence = {"level": "medium", "basis": "PECPの検証済み記録を参照しています。今回の質問全体を網羅するとは限りません。", "verified": False}
         elif intent == "compare":
             if len(trusted) >= 2:
@@ -512,16 +511,7 @@ class PECPDialogue:
             else:
                 reply = "比較する2つの対象と、重視する基準を教えてください。根拠のない優劣は付けません。"
         elif intent == "question":
-            if related:
-                item = related[0]
-                reply = (
-                    f"以前の会話に関連する記録が見つかりました。「{item['user'][:180]}」です。\n"
-                    "ただし、過去の会話は今回の質問の事実の根拠としては扱っていません。関連する文脈としてのみ参照しています。"
-                    "何を基準に確認したいか、もう少し具体的に教えてください。"
-                )
-                confidence = {"level": "low", "basis": "過去会話の関連候補です。事実の根拠としては扱っていません。", "verified": False}
-            else:
-                reply = "この質問に答えるための十分な根拠を、現在のPECPの記憶から確認できませんでした。対象や前提をもう少し具体的に教えてください。"
+            reply = "今の記憶だけでは、確かな答えを出せません。対象や前提をもう少し教えてください。"
         elif intent == "request" and len(_requirements(prompt)) > 1:
             rows = _requirements(prompt)
             reply = "依頼内容を整理しました。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
@@ -529,18 +519,13 @@ class PECPDialogue:
             confidence = {"level": "medium", "basis": "依頼文の要素を抽出しました。", "verified": False}
         else:
             if previous and len(prompt) <= 45:
-                reply = (
-                    f"前の話題「{previous['user'][:150]}」とのつながりを確認しました。"
-                    "この発言をその続きとして扱う意図で合っていますか？"
-                )
-                confidence = {"level": "medium", "basis": "直近の会話文脈を参照しました。", "verified": False}
+                reply = "そうなんですね。もう少し聞かせてください。"
+                confidence = {"level": "medium", "basis": "直近の会話文脈を踏まえた応答です。", "verified": False}
             else:
                 reply = (
                     "入力を受け取りました。内容を正確に扱うため、目的か、最終的に知りたいことを一つ教えてください。"
                 )
 
-        if related and intent not in {"follow_up"}:
-            used["knowledge_memory"].append("別の会話にある関連記録の検索")
         if key_terms:
             used["understanding_reading"].append("重要語句の抽出")
         if governance:
