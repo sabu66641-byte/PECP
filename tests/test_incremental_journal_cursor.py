@@ -76,3 +76,18 @@ def test_full_journal_verification_refreshes_incremental_offsets(tmp_path):
     assert len(verified) == 2
     assert len(kernel.read_events_since(1)) == 1
     assert kernel.read_events_since(2) == []
+
+
+def test_full_verification_from_a_second_instance_refreshes_append_state(tmp_path):
+    path = tmp_path / "memory.jsonl"
+    reader = ContinuityMemoryKernel(path)
+    writer = ContinuityMemoryKernel(path)
+
+    _episode(writer, 1)
+    assert len(reader.read_events()) == 1
+    second = _episode(reader, 2)
+
+    assert second["event_seq"] == 2
+    events = reader.read_events_since(1)
+    assert len(events) == 1
+    assert events[0]["seq"] == 2
