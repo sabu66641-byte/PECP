@@ -144,8 +144,48 @@ class PECPRuntime:
         remains unverified and is never treated as an approved factual answer.
         """
         cognitive_context = self.think(prompt, context=context, session_id=session_id)
+        six = cognitive_context.get("six_faculties", {})
+        understanding = six.get("understanding_reading", {})
+        reasoning = six.get("thought_reasoning", {})
+        memory = six.get("knowledge_memory", {})
+        emergence = six.get("emergence_expression", {})
+        governance_state = six.get("governance_judgement", {})
+        self_state = six.get("self_subjectivity", {})
+        trusted_memories = [
+            {
+                "type": item.get("memory_type"),
+                "content": str(item.get("content", ""))[:240],
+            }
+            for item in memory.get("results", [])
+            if item.get("memory_type") in {"trusted_semantic", "validated_procedural"}
+        ][:2]
+        model_context = {
+            "intent_hypothesis": understanding.get("intent_hypothesis"),
+            "extractive_summary": understanding.get("extractive_summary", "")[:240],
+            "key_terms": [item.get("term") for item in understanding.get("key_terms", [])[:8]],
+            "ambiguity_report": understanding.get("ambiguity_report", {}),
+            "formal_reasoning": {
+                "status": reasoning.get("result", {}).get("status"),
+                "method": reasoning.get("result", {}).get("method"),
+            },
+            "trusted_memory_context": trusted_memories,
+            "emergent_hypotheses": [
+                item.get("proposal", "")[:160] for item in emergence.get("ideas", [])[:2]
+            ],
+            "evidence_coverage": governance_state.get("metacognition", {}).get("evidence_coverage_score"),
+            "uncertainty": governance_state.get("metacognition", {}).get("uncertainty_score"),
+            "operational_identity": self_state.get("self_model", {}).get("identity", "PECP"),
+        }
+        import json
+        model_prompt = (
+            "PECP_CONTEXT\\n"
+            + json.dumps(model_context, ensure_ascii=False, sort_keys=True)[:1_200]
+            + "\\nUSER_INPUT\\n"
+            + prompt[:500]
+            + "\\nCANDIDATE_CONTINUATION\\n"
+        )
         candidate = self.generate_native_transformer_candidate(
-            prompt, max_new_tokens=max_new_tokens, temperature=temperature,
+            model_prompt, max_new_tokens=max_new_tokens, temperature=temperature,
             top_k=top_k, seed=seed,
         )
         candidate_text = candidate.get("text", "")
@@ -167,6 +207,7 @@ class PECPRuntime:
             "automatic_answer_promotion": False,
             "external_model_required": False,
             "six_faculty_pre_generation": cognitive_context.get("six_faculties", {}),
+            "cognitive_context_for_model": model_context,
             "six_faculty_candidate_audit": (
                 candidate_review.get("six_faculties", {}) if candidate_review else None
             ),
