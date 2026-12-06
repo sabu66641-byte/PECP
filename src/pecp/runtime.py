@@ -6,6 +6,7 @@ from typing import Any
 from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
 from .learning import SkillLearner
+from .advanced import ProofKernel
 from .faculties import CognitiveArchitecture
 
 
@@ -22,9 +23,77 @@ class PECPRuntime:
         self.skill_learner = SkillLearner(self.kernel)
         self.faculties = CognitiveArchitecture(self.kernel, self.skill_learner)
 
-    def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8) -> dict:
+    def think(self, prompt: str, *, context: dict | None = None, memory_limit: int = 8, session_id: str = "default") -> dict:
         """Process a text input through PECP's integrated six-faculty cognitive core."""
-        return self.faculties.process(prompt, context=context, memory_limit=memory_limit)
+        return self.faculties.process(
+            prompt, context=context, memory_limit=memory_limit, session_id=session_id
+        )
+
+    def prove_tautology(self, expression: str) -> dict:
+        return self.faculties.proof_kernel.prove_tautology(expression)
+
+    def prove_arithmetic_identity(self, left: str, right: str) -> dict:
+        return self.faculties.proof_kernel.prove_identity(left, right)
+
+    def prove_by_induction(self, formula: dict, base_proof: dict, step_proof: dict) -> dict:
+        return self.faculties.proof_kernel.prove_induction(formula, base_proof, step_proof)
+
+    def verify_proof(self, proof: dict, assumptions: list[dict] | None = None) -> dict:
+        return self.faculties.proof_kernel.check(proof, assumptions)
+
+    def solve_constraints(self, domains: dict, constraints: list[str], *, max_states: int = 20_000) -> dict:
+        return self.faculties.problem_solver.solve(domains, constraints, max_states=max_states)
+
+    def context_state(self, session_id: str = "default") -> dict:
+        return self.faculties.context_manager.state(session_id)
+
+    def prune_context(self, session_id: str = "default", *, keep_recent: int = 20) -> dict:
+        return self.faculties.context_manager.prune(session_id, keep_recent=keep_recent)
+
+    def memory_hierarchy(self) -> dict:
+        return self.faculties.memory_hierarchy.overview()
+
+    def consolidate_memory(self, *, minimum_support: int = 3) -> dict:
+        return self.faculties.memory_hierarchy.consolidate(minimum_support=minimum_support)
+
+    def control_forgetting(self, *, max_active_episodes: int = 2_000) -> dict:
+        return self.faculties.memory_hierarchy.control_forgetting(max_active_episodes=max_active_episodes)
+
+    def discover_concepts(self, observations: list[str] | None = None, *, minimum_support: int = 2) -> dict:
+        return self.faculties.concept_engine.discover(observations, minimum_support=minimum_support)
+
+    def generate_theories(self, *, minimum_support: int = 3) -> dict:
+        return self.faculties.concept_engine.theorize(minimum_support=minimum_support)
+
+    def strategic_plan(self, objectives: list[dict], *, resource_budget: float = 1.0, horizon: str = "long_term", blocked_constraints: list[str] | None = None, max_selected: int = 20) -> dict:
+        return self.faculties.strategic_controller.plan_objectives(
+            objectives, resource_budget=resource_budget, horizon=horizon,
+            blocked_constraints=blocked_constraints, max_selected=max_selected
+        )
+
+    def record_forecast(self, forecast_id: str, probability: float, *, domain: str, evidence_refs: list[str] | None = None) -> dict:
+        return self.faculties.strategic_controller.record_forecast(
+            forecast_id, probability, domain=domain, evidence_refs=evidence_refs
+        )
+
+    def resolve_forecast(self, forecast_id: str, outcome: bool, *, outcome_ref: str) -> dict:
+        return self.faculties.strategic_controller.resolve_forecast(
+            forecast_id, outcome, outcome_ref=outcome_ref
+        )
+
+    def calibration_report(self) -> dict:
+        return self.faculties.strategic_controller.calibration_report()
+
+    def update_self_model(self, state: dict, *, mission: str | None = None) -> dict:
+        return self.faculties.persistent_self.update(state, mission=mission)
+
+    def inspect_self_model(self) -> dict:
+        return self.faculties.persistent_self.introspect()
+
+    def revise_self_belief(self, belief_id: str, old_position: str, new_position: str, *, evidence_refs: list[str], reason: str) -> dict:
+        return self.faculties.persistent_self.revise_belief(
+            belief_id, old_position, new_position, evidence_refs=evidence_refs, reason=reason
+        )
 
     def cognitive_overview(self) -> dict:
         """Return the implemented capability map and explicit epistemic boundaries."""
