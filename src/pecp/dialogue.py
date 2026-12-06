@@ -408,7 +408,7 @@ class PECPDialogue:
                 confidence = {"level": "low", "basis": "参照先を一意に特定できませんでした。", "verified": False}
             else:
                 reply = "続きとして扱う会話が見つかりませんでした。どの話題のことか教えてください。"
-                elif intent == "ideation":
+        elif intent == "ideation":
             ideas = emergence.get("ideas", []) if isinstance(emergence.get("ideas", []), list) else []
             proposals = []
             for item in ideas[:3]:
