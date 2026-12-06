@@ -151,6 +151,7 @@ button{color:inherit}
  let activeId = null;
  let busy = false;
  const tokenKey = "pecp_access_token";
+ const welcomeMarkup = document.querySelector("#welcome").innerHTML;
  const token = () => sessionStorage.getItem(tokenKey) || "";
  const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -196,7 +197,7 @@ button{color:inherit}
   thread.innerHTML="";
   const c=current();
   if(!c||!c.messages.length){
-   const welcome=document.createElement("div");welcome.className="welcome";welcome.innerHTML=$("welcome")?.innerHTML||'<div class="welcome-mark">P</div><h1>PECPと会話する</h1><p>メッセージを入力してください。</p>';thread.append(welcome);
+   const welcome=document.createElement("div");welcome.className="welcome";welcome.innerHTML=welcomeMarkup;thread.append(welcome);
   }else c.messages.forEach(m=>addMessage(m.role,m.text,m.details));
   renderHistory();content.scrollTop=content.scrollHeight;
  }
