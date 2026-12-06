@@ -175,6 +175,7 @@ def test_runtime_connects_native_model_to_six_faculties_without_auto_promotion(t
         "emergence_expression", "governance_judgement", "self_subjectivity",
     }
     assert result["governance"]["decision"] == "defer_candidate_until_independent_validation"
+    assert result["prompt_context_token_count"] <= runtime.native_transformer.model.config["max_seq_len"]
 
     runtime.native_model_dataset = make_dataset()
     dataset_path = tmp_path / "artifacts" / "dataset.json"
