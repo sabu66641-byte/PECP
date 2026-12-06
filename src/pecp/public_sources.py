@@ -250,15 +250,29 @@ class FederatedPublicResearchAdapter:
         # Deduplicate by canonical result URL while preserving provider provenance.
         unique: dict[str, dict] = {}
         for record in all_records:
-            unique.setdefault(record["url"], record)
+            key = record["url"].casefold().rstrip("/")
+            if key not in unique:
+                unique[key] = {**record, "provider_matches": [record["provider"]]}
+                continue
+            existing = unique[key]
+            if record["provider"] not in existing["provider_matches"]:
+                existing["provider_matches"].append(record["provider"])
+            # Keep the first non-empty canonical metadata value while preserving
+            # every provider that independently returned the same URL.
+            for field in ("title", "published", "authors", "venue", "description"):
+                if not existing.get(field) and record.get(field):
+                    existing[field] = record[field]
         records = list(unique.values())[:20]
+        corroborated = sum(1 for record in records if len(record["provider_matches"]) > 1)
         outcome = {
             "query": query,
             "observed_at": observed_at,
             "providers": provider_reports,
             "result_count": len(records),
+            "cross_source_corroborated_records": corroborated,
             "records": records,
             "data_scope": "public_metadata_only_no_full_text",
+            "epistemic_boundary": "matching metadata across providers is corroboration of indexing, not proof of the underlying claim",
         }
         return {
             "action": action,

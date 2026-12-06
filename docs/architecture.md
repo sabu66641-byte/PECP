@@ -453,3 +453,12 @@ information purposes.
 This federation broadens the observation supply; it does not turn search results into
 trusted knowledge automatically. Candidate facts still require independent review,
 conflict handling, and any applicable freshness policy.
+
+
+### Cross-provider provenance
+
+When two providers return the same canonical result URL, the federation now retains a
+single normalized record with the complete `provider_matches` list and reports the
+number of records indexed by multiple providers. This is metadata-level corroboration
+only: shared indexing does not establish that the underlying paper, claim, or result
+is correct. Each provider query URL and observation time remains separately recorded.
