@@ -221,6 +221,7 @@ class NativeCharacterLanguageModel:
         self._trained_documents = 0
         self._trained_characters = 0
         self._skipped_context_updates = 0
+        self._trained_document_ids: set[str] = set()
 
     def reset(self) -> None:
         self._counts = {"": Counter()}
@@ -228,6 +229,7 @@ class NativeCharacterLanguageModel:
         self._trained_documents = 0
         self._trained_characters = 0
         self._skipped_context_updates = 0
+        self._trained_document_ids = set()
 
     def _observe(self, text: str) -> None:
         symbols = list(text)
@@ -249,13 +251,15 @@ class NativeCharacterLanguageModel:
         if not isinstance(dataset, NativeModelDataset):
             raise TypeError("fit_requires_NativeModelDataset")
         rows = dataset.documents("train")
-        if reset:
+        if reset and rows:
             self.reset()
-        for row in rows:
+        new_rows = [row for row in rows if row.document_id not in self._trained_document_ids]
+        for row in new_rows:
             self._observe(row.text)
+            self._trained_document_ids.add(row.document_id)
         return {
             "status": "trained" if self._trained_documents else "no_training_documents",
-            "documents_used_this_call": len(rows),
+            "documents_used_this_call": len(new_rows),
             "total_trained_documents": self._trained_documents,
             "total_trained_characters": self._trained_characters,
             "validation_documents_used": 0,
@@ -472,6 +476,7 @@ class NativeCharacterLanguageModel:
             "trained_documents": self._trained_documents,
             "trained_characters": self._trained_characters,
             "skipped_context_updates": self._skipped_context_updates,
+            "trained_document_ids": sorted(self._trained_document_ids),
             "vocabulary": sorted(self._vocabulary),
             "counts": {
                 context: dict(sorted(counter.items()))
@@ -528,6 +533,13 @@ class NativeCharacterLanguageModel:
         model._trained_documents = payload["trained_documents"]
         model._trained_characters = payload["trained_characters"]
         model._skipped_context_updates = payload["skipped_context_updates"]
+        document_ids = payload.get("trained_document_ids", [])
+        if not isinstance(document_ids, list) or any(
+            not isinstance(item, str) or not item or len(item) > 100
+            for item in document_ids
+        ):
+            raise ValueError("invalid_native_model_document_ids")
+        model._trained_document_ids = set(document_ids)
         return model
 
 
