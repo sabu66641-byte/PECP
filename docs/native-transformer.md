@@ -59,7 +59,10 @@ result = pecp.train_native_transformer(
 )
 print(result["train_loss"])
 print(result["validation"])
-pecp.save_native_transformer_checkpoint("data/pecp-native-transformer.pt")
+pecp.save_native_transformer_artifacts(
+    "data/pecp-native-dataset.json",
+    "data/pecp-native-transformer.pt",
+)
 ~~~
 
 Defaults are intentionally small: 128-dimensional embeddings, 2 decoder blocks, 4 attention heads, and a 128-token context. Larger models need proportionally more memory and compute; no claim is made that the defaults are competitive with production foundation models.
@@ -138,3 +141,6 @@ Render Free's local filesystem is not durable. Store checkpoints in a durable lo
 ## Next gates
 
 Before enabling this model as a normal conversation response source, require a rights-cleared corpus with frozen train/validation/test splits, contamination checks, reproducible baselines, held-out instruction-following and multi-turn tests, factuality and calibration review, blind human evaluation, and regression tests for all six faculties. Only separately validated domains should be integrated; uncertain candidates must remain unverified.
+
+
+For a full restart-safe training bundle, use save_native_transformer_artifacts(dataset_path, checkpoint_path) and load_native_transformer_artifacts(dataset_path, checkpoint_path). The dataset file retains explicit provenance and train/validation assignments; the model checkpoint retains weights, tokenizer, optimizer state, and the dataset fingerprint. Store both files on durable storage when running on an ephemeral host.
