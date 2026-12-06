@@ -859,7 +859,6 @@ class CognitiveArchitecture:
             "brier_score": report.get("brier_score"),
             "drift_signal_count": len(report.get("drift_signals", [])),
             "observation_agenda_count": len(agenda),
-            "journal_cursor": report.get("journal_cursor", 0),
         }
         previous = self.persistent_self.latest()
         state = dict(previous.get("state", {}))
