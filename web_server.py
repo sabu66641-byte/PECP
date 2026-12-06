@@ -62,11 +62,12 @@ def _items(values: Any, limit: int = 3) -> list[str]:
 
 
 def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
-    """Translate inspectable PECP output into a transparent chat response."""
+    """Render PECP's measured internal output as concise, ordinary Japanese."""
     faculties = report.get("six_faculties", {})
     if not isinstance(faculties, dict):
         faculties = {}
-    reasoning = faculties.get("thought_reasoning", {}).get("result", {})
+    reasoning_block = faculties.get("thought_reasoning", {})
+    reasoning = reasoning_block.get("result", {}) if isinstance(reasoning_block, dict) else {}
     if not isinstance(reasoning, dict):
         reasoning = {}
     understanding = faculties.get("understanding_reading", {})
@@ -82,57 +83,61 @@ def build_chat_payload(report: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(cycle, dict):
         cycle = {}
 
+    prompt = str(report.get("input", "")).strip()
+    lower = prompt.casefold()
     status = reasoning.get("status")
-    answer_lines = ["入力を受け取り、PECP自身の六能力を通じた内部処理を実行しました。"]
-    if status in {"computed", "solved", "proved"}:
-        result = reasoning.get("value", reasoning.get("solution", reasoning.get("result")))
-        if result is None:
-            result = reasoning.get("message") or reasoning.get("status")
-        answer_lines = ["**推論処理の結果**", _short(result, 500)]
+    answer = ""
+    if re.search(r"^(こんにちは|こんばんは|おはよう|やあ|hi|hello|hey)[！!。\s]*$", lower):
+        answer = "こんにちは。今日は何について話しましょうか？"
+    elif any(word in prompt for word in ("ありがとう", "助かった", "感謝")):
+        answer = "どういたしまして。ほかにも確認したいことがあれば、続けて入力してください。"
+    elif status in {"computed", "solved", "proved"}:
+        value = reasoning.get("value", reasoning.get("solution", reasoning.get("result")))
+        if isinstance(value, dict):
+            answer = f"解は x = {value['x']} です。" if "x" in value else "処理結果: " + json.dumps(value, ensure_ascii=False)
+        elif value is not None:
+            answer = f"計算結果は {value} です。" if status == "computed" else f"結果は {value} です。"
+        else:
+            answer = str(reasoning.get("message") or "処理は完了しましたが、表示できる結果がありません。")
         if status == "proved":
-            verification = reasoning.get("verification", {})
-            answer_lines.append(
-                "証明の独立検証: " + ("有効" if verification.get("valid") is True else "未確認")
-            )
-        elif status == "solved":
-            certificate = reasoning.get("certificate", {})
-            if certificate:
-                answer_lines.append("検算情報: " + _short(certificate, 300))
-    elif status == "unsupported_or_invalid":
-        answer_lines.append("この入力は、現在の形式推論器が扱える範囲として確認できませんでした。問題を小さく分けるか、条件を明確にする必要があります。")
+            answer += "\n証明の検証: " + ("有効です。" if reasoning.get("verification", {}).get("valid") is True else "有効性を確認できていません。")
+    elif understanding.get("ambiguity_report", {}).get("requires_clarification"):
+        answer = "「それ」が何を指しているか特定できませんでした。対象をもう少し具体的に教えてください。"
+    elif any(term in prompt for term in ("あなたは誰", "自己紹介", "何ができる", "能力は")):
+        answer = "私はPECPです。現在は、限定された形式計算・論理推論、文章の特徴抽出、会話文脈の保持、記憶検索、仮説候補の生成、処理結果の統制を実行できます。一般的な質問に自由な文章で答える機能は、まだ十分に実装されていません。"
+    else:
+        recalled = memory.get("result_count", 0)
+        key_terms = [item.get("term", "") for item in understanding.get("key_terms", []) if isinstance(item, dict) and item.get("term")]
+        if status == "unsupported_or_invalid":
+            answer = "この入力は、現在の形式推論機能では処理できません。式や条件を分けて入力すると、対応できる場合があります。"
+        elif key_terms or recalled:
+            answer = "入力を確認しました。"
+            if key_terms:
+                answer += " 主な語句は " + "、".join(key_terms[:5]) + " です。"
+            if isinstance(recalled, int) and recalled:
+                answer += f" 関連する記憶を {recalled} 件見つけました。"
+            answer += "\nただし、現在のPECPには一般的な自然言語の回答を組み立てる機能がないため、この内容への十分な回答はまだできません。"
+        else:
+            answer = "入力を受け取りました。ただ、現在のPECPには一般的な自然言語の回答を組み立てる機能がまだありません。対応できる形式計算や論理推論であれば、式や条件を具体的に入力して試せます。"
 
-    key_terms = _items(
-        [x.get("term", "") if isinstance(x, dict) else x for x in understanding.get("key_terms", [])],
-        8,
-    )
-    if key_terms:
-        answer_lines.extend(["", "認識した主な語句: " + "、".join(key_terms)])
-    ambiguity = understanding.get("ambiguity_report", {})
-    if isinstance(ambiguity, dict) and ambiguity.get("requires_clarification"):
-        answer_lines.extend(["", "文脈に曖昧な参照があります。どの対象を指しているか確認が必要です。"])
-
-    recalled_count = memory.get("result_count", 0)
-    if isinstance(recalled_count, int) and recalled_count:
-        answer_lines.extend(["", f"関連する記憶を {recalled_count} 件検索しました。"])
-
-    ideas = _items(emergence.get("ideas", []), 2)
-    if ideas:
-        answer_lines.extend(["", "創発候補（未検証）:"])
-        answer_lines.extend("・" + item for item in ideas)
-
-    answer_lines.extend(["", "これはPECPの現在の内部処理結果です。未実装の自然言語生成能力を装って回答を作ることはしていません。"])
     faculty_status = cycle.get("faculty_status", {})
     if not isinstance(faculty_status, dict):
         faculty_status = {}
+    ideas = []
+    raw_ideas = emergence.get("ideas", [])
+    for item in raw_ideas[:3] if isinstance(raw_ideas, list) else []:
+        text = (item.get("proposal") or item.get("title") or item.get("summary") or "") if isinstance(item, dict) else (item if isinstance(item, str) else "")
+        if text:
+            ideas.append(str(text)[:180])
     detail = {
         "faculty_status": faculty_status,
         "reasoning": reasoning,
-        "key_terms": key_terms,
-        "memory_count": recalled_count if isinstance(recalled_count, int) else 0,
+        "key_terms": [str(x.get("term", "") if isinstance(x, dict) else x)[:80] for x in understanding.get("key_terms", [])[:8]],
+        "memory_count": memory.get("result_count", 0) if isinstance(memory.get("result_count", 0), int) else 0,
         "emergence_candidates": ideas,
-        "epistemic_boundary": _short(report.get("epistemic_boundary"), 500),
+        "epistemic_boundary": str(report.get("epistemic_boundary", ""))[:500],
     }
-    return {"reply": "\n".join(answer_lines), "details": detail, "status": report.get("status", "unknown")}
+    return {"reply": answer, "details": detail, "status": report.get("status", "unknown")}
 
 
 class PECPRequestHandler(BaseHTTPRequestHandler):
