@@ -845,6 +845,43 @@ class CognitiveArchitecture:
         self.strategic_controller = StrategicController(kernel)
         self.persistent_self = PersistentSelfModel(kernel)
 
+    def refresh_learning_state(self) -> dict:
+        """Persist measured online-learning state in PECP's operational self-model."""
+        if self.online_learner is None:
+            return {"status": "unavailable"}
+        report = self.online_learner.report()
+        agenda = self.online_learner.propose_next_observations(limit=3)
+        summary = {
+            "learning_mode": report.get("learning_mode", "unavailable"),
+            "episodes_seen": report.get("episodes_seen", 0),
+            "scored_episodes": report.get("scored_episodes", 0),
+            "task_family_count": len(report.get("task_families", {})),
+            "brier_score": report.get("brier_score"),
+            "drift_signal_count": len(report.get("drift_signals", [])),
+            "observation_agenda_count": len(agenda),
+            "journal_cursor": report.get("journal_cursor", 0),
+        }
+        previous = self.persistent_self.latest()
+        state = dict(previous.get("state", {}))
+        faculty_state = dict(state.get("faculty_state", {}))
+        if faculty_state.get("experience_learning") == summary:
+            return {"status": "unchanged", "summary": summary}
+        faculty_state["experience_learning"] = summary
+        state["faculty_state"] = faculty_state
+        uncertainty = dict(state.get("uncertainty_state", {}))
+        uncertainty["forecast_drift_signal_count"] = summary["drift_signal_count"]
+        uncertainty["active_observation_agenda_count"] = summary["observation_agenda_count"]
+        state["uncertainty_state"] = uncertainty
+        state.setdefault("current_focus", "measured_experience_learning")
+        state.setdefault("current_objective", "improve_from_new_measured_experiences")
+        state.setdefault("last_observation", {"type": "incremental_learning_update"})
+        updated = self.persistent_self.update(state)
+        return {
+            "status": "updated",
+            "self_model_version": updated["model"]["version"],
+            "summary": summary,
+        }
+
     def overview(self) -> dict:
         return {
             "architecture": "PECP_UNIFIED_SIX_FACULTIES",
