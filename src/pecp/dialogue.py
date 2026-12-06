@@ -511,7 +511,7 @@ class PECPDialogue:
             else:
                 reply = "比較する2つの対象と、重視する基準を教えてください。根拠のない優劣は付けません。"
         elif intent == "question":
-            reply = "今の記憶だけでは、確かな答えを出せません。対象や前提をもう少し教えてください。"
+            reply = "今の記憶だけでは、正しいかどうか判断する根拠が足りません。対象や前提をもう少し教えてください。"
         elif intent == "request" and len(_requirements(prompt)) > 1:
             rows = _requirements(prompt)
             reply = "依頼内容を整理しました。\n" + "\n".join(f"{i}. {row}" for i, row in enumerate(rows, 1))
