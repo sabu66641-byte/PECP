@@ -38,6 +38,8 @@ class MemoryKernel:
     def _remember_journal_index(self, rows, offsets):
         self._event_offsets = offsets
         self._event_hashes = [row["event_hash"] for row in rows]
+        self.seq = len(rows)
+        self.last_hash = rows[-1]["event_hash"] if rows else "0" * 64
         stat = self.path.stat()
         self._known_file_stat = (stat.st_size, stat.st_mtime_ns)
 
