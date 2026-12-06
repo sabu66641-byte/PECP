@@ -81,7 +81,7 @@ candidate = pecp.generate_native_transformer_candidate(
 assert candidate["is_verified_answer"] is False
 ~~~
 
-The checkpoint includes optimizer state and training metadata so a caller can continue training after restoring the model. The runtime loader restores the model, tokenizer, and optimizer state. It does not automatically resume training or collect new examples.
+The checkpoint includes optimizer state and training metadata. After restoring it, call train_native_transformer(..., resume=True) to continue from the saved weights, tokenizer, optimizer state, and global step. Resume mode keeps the existing tokenizer fixed; new text is represented through its byte fallback rather than silently changing token IDs. It does not automatically collect new examples.
 
 ## Six-faculty integration
 
