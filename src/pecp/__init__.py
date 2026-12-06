@@ -9,6 +9,7 @@ from .knowledge import KnowledgeBase, KnowledgeItem
 from .online_learning import IncrementalExperienceLearner
 from .adapters import ObservationAdapter, ObservationAdapterRegistry
 from .runtime import PECPRuntime
+from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 
 __all__ = [
     "CognitiveSnapshot",
@@ -25,6 +26,8 @@ __all__ = [
     "IncrementalExperienceLearner",
     "ObservationAdapter",
     "ObservationAdapterRegistry",
+    "FederatedPublicResearchAdapter",
+    "public_research_source_catalog",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",
