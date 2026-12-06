@@ -69,6 +69,26 @@ class ContinuityMemoryKernel(MemoryKernel):
                 record["stale_reason"] = "invalid_freshness_timestamp"
         return records
 
+    def find_conflicts(self, candidate: dict) -> list[dict]:
+        """Treat expired facts as replaceable conflicts, not current truth."""
+        conflicts = super().find_conflicts(candidate)
+        key = self._claim_key(candidate.get("claim"))
+        if not key:
+            return conflicts
+        value = self._claim_value(candidate["claim"])
+        found_ids = {item["candidate_id"] for item in conflicts}
+        for existing in self.all_records():
+            if existing.get("status") != "stale":
+                continue
+            if self._claim_key(existing.get("claim")) != key:
+                continue
+            if self._claim_value(existing["claim"]) == value:
+                continue
+            if existing["candidate_id"] not in found_ids:
+                conflicts.append(existing)
+                found_ids.add(existing["candidate_id"])
+        return conflicts
+
     def record_episode(
         self,
         *,

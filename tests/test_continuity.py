@@ -85,6 +85,38 @@ def test_freshness_requires_independent_reviewer_and_time_bound(tmp_path, monkey
         kernel.set_fact_freshness(candidate_id, reviewer="reviewer-1", ttl_seconds=60.5)
 
 
+def test_new_fact_must_explicitly_supersede_conflicting_stale_fact(tmp_path, monkeypatch):
+    kernel = ContinuityMemoryKernel(tmp_path / "memory.jsonl")
+    old_id = _trusted_fact(kernel, monkeypatch)
+    fixed = continuity.utc_now()
+    monkeypatch.setattr(continuity, "utc_now", lambda: fixed)
+    kernel.set_fact_freshness(old_id, reviewer="reviewer-1", ttl_seconds=60)
+    monkeypatch.setattr(continuity, "utc_now", lambda: fixed.replace(year=fixed.year + 1))
+
+    replacement = kernel.submit_candidate({
+        "title": "Updated protocol fact",
+        "content": "A new independently sourced protocol value.",
+        "kind": "fact",
+        "claim": {"subject": "endpoint", "predicate": "supports", "object": "operation-v2"},
+        "evidence_refs": ["https://source-c.example/fact", "https://source-d.example/fact"],
+    })
+    assert replacement["status"] == "quarantined"
+    digest = kernel.evidence_digest(replacement["candidate_id"])
+
+    accepted = kernel.attest_candidate(
+        replacement["candidate_id"],
+        reviewer="reviewer-1",
+        evidence_digest=digest,
+        replaces_id=old_id,
+    )
+
+    assert accepted["status"] == "trusted"
+    rows = {item["candidate_id"]: item for item in kernel.all_records()}
+    assert rows[old_id]["status"] == "superseded"
+    assert rows[replacement["candidate_id"]]["status"] == "trusted"
+    assert [item["candidate_id"] for item in kernel.retrieve()] == [replacement["candidate_id"]]
+
+
 def test_episode_rejects_unbounded_or_non_json_data(tmp_path):
     kernel = ContinuityMemoryKernel(tmp_path / "memory.jsonl")
     with pytest.raises(ValueError):
