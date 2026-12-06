@@ -389,7 +389,7 @@ class PECPDialogue:
             if any(word in prompt for word in ("元気", "調子")):
                 reply = "人のような体調や気分はありませんが、今は正常に応答できています。あなたはどうですか？"
             else:
-                reply = "今はあなたのメッセージを読み、前の会話とのつながりを整理しています。"
+                reply = "今は特に何かをしているわけではありませんが、あなたの話にはそのまま対応できます。"
             confidence = {"level": "high", "basis": "現在のシステム状態と処理内容についての説明です。", "verified": True}
         elif intent == "personal_share":
             affect = reading.get("affect_appraisal", {}) if isinstance(reading.get("affect_appraisal", {}), dict) else {}
@@ -515,9 +515,8 @@ class PECPDialogue:
             if related:
                 item = related[0]
                 reply = (
-                    f"以前の会話に関連する記録が見つかりました。「{item['user'][:180]}」です。\n"
-                    "ただし、過去の会話は今回の質問の事実の根拠としては扱っていません。関連する文脈としてのみ参照しています。"
-                    "何を基準に確認したいか、もう少し具体的に教えてください。"
+                    "その点は、もう少し条件が分かると正確に答えられます。"
+                    "特に知りたい部分や、確認したい基準を教えてください。"
                 )
                 confidence = {"level": "low", "basis": "過去会話の関連候補です。事実の根拠としては扱っていません。", "verified": False}
             else:
@@ -530,8 +529,8 @@ class PECPDialogue:
         else:
             if previous and len(prompt) <= 45:
                 reply = (
-                    f"前の話題「{previous['user'][:150]}」とのつながりを確認しました。"
-                    "この発言をその続きとして扱う意図で合っていますか？"
+                    "今の一言だけでは、どの部分を指しているか判断しきれません。"
+                    "もう少しだけ内容を補ってもらえれば、そこから続けて考えます。"
                 )
                 confidence = {"level": "medium", "basis": "直近の会話文脈を参照しました。", "verified": False}
             else:
