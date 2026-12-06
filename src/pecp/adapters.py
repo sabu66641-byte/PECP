@@ -26,6 +26,7 @@ class ObservationAdapterRegistry:
 
     def __init__(self) -> None:
         self._adapters: dict[str, ObservationAdapter] = {}
+        self._families: dict[str, frozenset[str]] = {}
 
     @staticmethod
     def _normalise_families(value: Any) -> set[str]:
@@ -62,6 +63,7 @@ class ObservationAdapterRegistry:
             # Protocol implementations may expose a read-only property.
             pass
         self._adapters[adapter_id] = adapter
+        self._families[adapter_id] = frozenset(families)
         return {
             "status": "registered",
             "adapter_id": adapter_id,
@@ -69,12 +71,16 @@ class ObservationAdapterRegistry:
             "authority": "passive_observation_only",
         }
 
-    def for_task_family(self, task_family: str) -> ObservationAdapter | None:
+    def match(self, task_family: str) -> tuple[str, ObservationAdapter] | None:
         family = str(task_family).strip()[:100]
-        for adapter in self._adapters.values():
-            if family in self._normalise_families(adapter.task_families):
-                return adapter
+        for adapter_id, adapter in self._adapters.items():
+            if family in self._families[adapter_id]:
+                return adapter_id, adapter
         return None
+
+    def for_task_family(self, task_family: str) -> ObservationAdapter | None:
+        matched = self.match(task_family)
+        return matched[1] if matched else None
 
     def overview(self) -> dict:
         return {
@@ -82,7 +88,7 @@ class ObservationAdapterRegistry:
             "adapters": [
                 {
                     "adapter_id": adapter_id,
-                    "task_families": sorted(self._normalise_families(adapter.task_families)),
+                    "task_families": sorted(self._families[adapter_id]),
                     "authority": "passive_observation_only",
                 }
                 for adapter_id, adapter in sorted(self._adapters.items())
