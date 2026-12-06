@@ -157,7 +157,7 @@ class MemoryKernel:
         elif any(x in reasons for x in {"blocked_security_or_authority_label", "protected_scope_is_not_agent_writable", "unexpected_proposer", "malformed_evidence_reference", "scope_not_allowlisted"}): status = "rejected"
         elif reasons: status = "needs_verification"
         else: status = "queued"
-        self._status(candidate_id, status, {"status": status, "reasons": reasons or ["policy_passed; awaiting validation, not execution"], "policy": "PUCM-deterministic-v1"}, "PECP")
+        self._status(candidate_id, status, {"status": status, "reasons": reasons or ["policy_passed; awaiting validation, not execution"], "policy": "PECP-integrated-governance-v1"}, "PECP")
         return {"candidate_id": candidate_id, "status": status, "reasons": reasons}
 
     def evidence_digest(self, candidate_id):
@@ -182,8 +182,8 @@ class MemoryKernel:
         conflicts = self.find_conflicts(c); ids = {x["candidate_id"] for x in conflicts}
         if ids and replaces_id not in ids: raise ValueError("conflict_requires_explicit_replaces_id")
         if replaces_id and replaces_id not in ids: raise ValueError("replaces_id_not_a_detected_conflict")
-        if replaces_id: self._status(replaces_id, "superseded", {"replaced_by": candidate_id, "reviewer": reviewer}, "PUCM")
-        self._status(candidate_id, "trusted", {"independent_attestation": True, "reviewer": reviewer, "evidence_digest": evidence_digest, "test_report_ref": test_report_ref or None, "timestamp": self.now()}, "PUCM")
+        if replaces_id: self._status(replaces_id, "superseded", {"replaced_by": candidate_id, "reviewer": reviewer}, "PECP")
+        self._status(candidate_id, "trusted", {"independent_attestation": True, "reviewer": reviewer, "evidence_digest": evidence_digest, "test_report_ref": test_report_ref or None, "timestamp": self.now()}, "PECP")
         return {"candidate_id": candidate_id, "status": "trusted", "reviewer": reviewer}
 
     def retrieve(self, query="", *, include_queue=False, limit=20):
