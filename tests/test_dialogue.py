@@ -145,15 +145,16 @@ def test_response_includes_trace_of_six_faculties():
     }
 
 
-def test_cross_session_related_history_is_found_but_not_used_as_fact():
+def test_cross_session_history_is_not_injected_into_live_dialogue():
     kernel = MemoryKernel()
     dialogue = PECPDialogue()
     dialogue.record_turn(kernel, "session-old", "PECPの会話履歴を永続保存する設計", "以前はジャーナル形式を検討しました。", "request")
     context = dialogue.prepare_context(kernel, "PECPの会話履歴を永続保存する方法", "session-new")
-    assert context["related_conversations"]
+    assert context["related_conversations"] == []
+    assert "以前はジャーナル形式" not in context["prior_text"]
     result = dialogue.compose("PECPの会話履歴を永続保存する方法", report("PECPの会話履歴を永続保存する方法"), context)
-    assert result["details"]["related_conversation_count"] == 1
-    assert "事実の根拠としては扱っていません" in result["reply"]
+    assert "関連する記録が見つかりました" not in result["reply"]
+    assert result["details"]["related_conversation_count"] == 0
 
 
 def test_correction_updates_the_current_conversation_assumption():
@@ -252,3 +253,19 @@ def test_server_journal_and_browser_history_are_deduplicated():
     matches = [turn for turn in context["turns"] if turn["user"] == "前の質問"]
     assert len(matches) == 1
     assert context["history_source"] == "server_journal_plus_browser_context"
+
+
+def test_small_talk_does_not_describe_internal_context_processing():
+    result = PECPDialogue().compose("何してる？", report("何してる？"))
+    assert result["reply"] == "今はここで、あなたの話を聞いています。"
+    assert "前の会話とのつながり" not in result["reply"]
+
+
+def test_short_statement_does_not_announce_a_related_topic():
+    previous = {"user": "前の話題", "assistant": "前の回答"}
+    result = PECPDialogue().compose(
+        "そうなんだ",
+        report("そうなんだ"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert "とのつながりを確認しました" not in result["reply"]
