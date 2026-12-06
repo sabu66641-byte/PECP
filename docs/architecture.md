@@ -38,9 +38,10 @@ PECP updates **knowledge and experience state** independently of model-weight tr
 | Strategy / algorithm | Bounded, versioned candidate policies and measured parameters | Must beat a frozen baseline without governance violations |
 | Self-model / metacognition | Capability estimates, prediction outcomes, failure history, resource limits | Must be calibrated against actual held-out performance |
 
-### Procedural skill acquisition
+### Optional batch skill audit
 
-The experience-to-skill learner operates on measured episodes grouped by task family:
+The chronological experience-to-skill miner is retained as an explicit audit tool,
+not as the ordinary learning path. It operates on measured episodes grouped by task family:
 
 - Flatten bounded, stable categorical context features; exclude identifiers and volatile fields.
 - Mine feature-value/action associations from the chronological training partition. Rules require repeated successful support and a minimum precision against all matching observations, including failures.
@@ -264,3 +265,48 @@ operational self-model. Subsequent cognitive cycles surface the lowest measured 
 a development priority. These are internal regression-probe pass rates, not external benchmark
 rankings, population comparisons, or evidence of general intelligence. A low score prioritizes
 engineering work; it does not authorize autonomous source changes or bypass governance.
+
+
+## 11. Event-sourced online adaptation
+
+The primary continual-learning path uses an incremental experience learner. It is
+independent of a neural-model training pipeline and does not rebuild a historical
+training corpus for each ordinary update.
+
+For every scored experience:
+
+1. The learner queries its current action/context statistics before the outcome is
+   appended. If there is enough prior evidence, it emits a probability estimate.
+2. The runtime appends the observation, action, provenance, measured outcome, and
+   pre-outcome probability to the hash-chained journal.
+3. Only the affected task-family/action and context/action sufficient statistics
+   are updated. The newly recorded result is available to the next prediction.
+4. Probability forecasts are assessed with Brier score. Context-conditioned action
+   comparisons use Wilson uncertainty intervals and abstain when intervals overlap.
+5. Action-specific outcome changes are surfaced as possible drift. Recommendations
+   for a drifting action are suspended pending further observations.
+6. Under-sampled context/action pairs are added to a bounded observation agenda.
+   Repeated context/success differences may generate observational hypotheses with
+   source references, alternatives, and a preregistered falsification plan.
+7. Hypotheses remain untrusted. The system never converts its own statistical
+   association into a causal fact or executable policy.
+
+The journal remains the source of truth. On a process restart, the learner rebuilds
+its compact in-memory sufficient statistics by replaying the episode events. During
+normal operation, each new episode updates only the affected statistics; the old
+episodes are not retrained as model weights. Memory bounds limit retained task
+families, actions, context buckets, and observation history. The journal itself
+remains append-only and must be backed up and managed separately.
+
+This design removes recurring model-weight retraining as the routine mechanism for
+incorporating measured outcomes into PECP's operational state. It does not remove
+the need for genuine observations, external outcome measurements, finite compute,
+or engineering work to add new cognitive algorithms. Its current learner is a
+bounded Beta-Binomial statistical model; it does not establish causal effects,
+general-purpose reinforcement learning, arbitrary skill transfer, or human-level
+intelligence.
+
+The legacy chronological holdout skill miner remains callable through
+PECPRuntime.validate_batch_skills(). It is useful as a separate audit for narrowly
+defined tasks with environment-supplied expected-action ground truth, but it is
+not invoked during every continuous runtime cycle.
