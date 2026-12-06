@@ -222,7 +222,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  const input=$("messageInput"),thread=$("thread"),messages=$("messages"),content=$("content");
  let conversations=[],activeId=null,busy=false;
  const tokenKey="pecp_access_token";
- const welcomeMarkup=$("welcome").innerHTML;
  const token=()=>sessionStorage.getItem(tokenKey)||"";
  const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
