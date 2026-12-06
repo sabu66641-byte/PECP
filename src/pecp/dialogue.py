@@ -242,21 +242,82 @@ class PECPDialogue:
         matches.sort(key=lambda item: (-item["similarity"], item["session_id"]))
         return matches[:limit]
 
-    def prepare_context(self, kernel: Any, prompt: str, session_id: str) -> dict:
-        turns = self.history(kernel, session_id)
+    @staticmethod
+    def _browser_history_turns(
+        client_history: list[dict] | None,
+    ) -> list[dict]:
+        """Parse client-local chat messages as untrusted context, never as evidence."""
+        if not isinstance(client_history, list):
+            return []
+        turns: list[dict] = []
+        pending: dict | None = None
+        for item in client_history[-16:]:
+            if not isinstance(item, dict):
+                continue
+            role = item.get("role")
+            text = item.get("text")
+            if role not in {"user", "assistant"} or not isinstance(text, str):
+                continue
+            cleaned = text.strip().replace("\x00", "")[:2_000]
+            if not cleaned:
+                continue
+            if role == "user":
+                if pending:
+                    turns.append(pending)
+                pending = {
+                    "user": cleaned,
+                    "assistant": "",
+                    "intent": "browser_local_context",
+                    "provenance": "unverified_browser_transcript",
+                }
+            elif pending:
+                pending["assistant"] = cleaned
+                turns.append(pending)
+                pending = None
+        if pending:
+            turns.append(pending)
+        return turns[-MAX_HISTORY_TURNS:]
+
+    def prepare_context(
+        self,
+        kernel: Any,
+        prompt: str,
+        session_id: str,
+        client_history: list[dict] | None = None,
+    ) -> dict:
+        journal_turns = self.history(kernel, session_id)
+        browser_turns = self._browser_history_turns(client_history)
+        browser_keys = {
+            (turn["user"], turn["assistant"])
+            for turn in browser_turns
+        }
+        older_journal_turns = [
+            turn for turn in journal_turns
+            if (turn["user"], turn["assistant"]) not in browser_keys
+        ]
+        turns = (older_journal_turns + browser_turns)[-MAX_HISTORY_TURNS:]
         related = self.related_history(kernel, prompt, session_id)
         context_parts = []
         for turn in turns[-8:]:
             context_parts.append("ユーザー: " + turn["user"])
-            context_parts.append("PECP: " + turn["assistant"])
+            if turn["assistant"]:
+                context_parts.append("PECP: " + turn["assistant"])
+            if turn.get("provenance") == "unverified_browser_transcript":
+                context_parts.append("（端末に保存された未検証の会話文脈。事実の根拠ではない）")
         for item in related:
             context_parts.append("過去の関連会話: " + item["user"])
             context_parts.append("その時のPECPの回答: " + item["assistant"])
         prior_text = "\n".join(context_parts)[-MAX_CONTEXT_CHARS:]
+        history_source = (
+            "server_journal_plus_browser_context" if journal_turns and browser_turns
+            else "browser_local_context" if browser_turns
+            else "server_journal"
+        )
         return {
             "turns": turns,
             "related_conversations": related,
             "prior_text": prior_text,
+            "history_source": history_source,
         }
 
     @staticmethod
