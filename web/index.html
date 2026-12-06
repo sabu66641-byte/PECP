@@ -85,7 +85,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .composer-meta{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:9px;min-height:21px}
 .engine-chip{font-size:9px;letter-spacing:.1em;color:#a1a1a5;border:1px solid #3b3b3f;border-radius:20px;padding:5px 10px}
 .privacy-note{font-size:9px;color:#77777b;text-align:center}
-.overlay{position:fixed;inset:0;background:rgba(255,255,255,.075);z-index:8;display:none;backdrop-filter:blur(0)}
+.overlay{position:fixed;inset:0;background:rgba(255,255,255,.075);z-index:4;display:none;backdrop-filter:blur(0)}
 .overlay.show{display:block}
 .auth-layer,.settings-layer{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:10}
 .auth-card,.settings-card{width:min(400px,100%);background:#222225;border:1px solid #48484d;border-radius:19px;padding:22px}
@@ -185,7 +185,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
      <textarea id="messageInput" rows="1" maxlength="12000" placeholder="PECPにメッセージを送信..." aria-label="PECPへのメッセージ"></textarea>
      <button class="send" id="sendButton" type="submit" aria-label="送信" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
-    <div class="composer-meta"><span class="engine-chip">PECP</span><span class="privacy-note">回答は現在利用できる機能に基づきます。</span></div>
+    <div class="composer-meta"><span class="engine-chip">PECP</span><span class="privacy-note">履歴はこの端末にも保存されます。秘密情報は入力しないでください。</span></div>
    </div>
   </footer>
  </main>
@@ -208,7 +208,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 <script>
 (() => {
  const $=id=>document.getElementById(id);
- const input=$("messageInput"),thread=$("thread"),messages=$("messages"),content=$("content"),app=$(".app");
+ const input=$("messageInput"),thread=$("thread"),messages=$("messages"),content=$("content"),app=document.querySelector(".app");
  const storageKey="pecp_chat_history",sidebarKey="pecp_sidebar_collapsed";
  let conversations=[],activeId=null,busy=false;
  const tokenKey="pecp_access_token";
