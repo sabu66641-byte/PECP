@@ -15,13 +15,14 @@ No external language model, API, hosted inference endpoint, or external model pr
 
 ## Installation
 
-The core PECP package does not require PyTorch. Install the optional local neural-training dependency only on a machine or environment where training is intended:
+The core PECP package does not require PyTorch. On a CPU-only machine, install the framework from the official CPU wheel index when training is intended:
 
 ~~~bash
-python -m pip install -e ".[neural]"
+python -m pip install -e .
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 ~~~
 
-This installs the PyTorch framework, not a pretrained model. No model weights are downloaded from a model provider. Training starts from random initialization and requires an explicitly authorized local corpus.
+This installs the PyTorch framework, not a pretrained model. No model weights are downloaded from a model provider. Training starts from random initialization and requires an explicitly authorized local corpus. The initial implementation uses CPU tensors; CUDA libraries and a GPU are not required.
 
 ## Data policy and leakage prevention
 
