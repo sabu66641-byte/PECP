@@ -429,8 +429,19 @@ class PECPDialogue:
         }
 
         if intent == "greeting":
-            reply = "こんにちは。今日は何を一緒に進めましょうか？調べものやアイデアの整理、開発の相談など、必要なことを手伝えます。"
-            confidence = {"level": "high", "basis": "挨拶への自然な会話応答です。", "verified": True}
+            greeting = prompt.strip().casefold()
+            if greeting.startswith("おはよう"):
+                opening = "おはようございます。"
+            elif greeting.startswith("こんばんは"):
+                opening = "こんばんは。"
+            elif greeting in {"hi", "hello", "hey"}:
+                reply = "Hello. What can I help you with today?"
+                opening = ""
+            else:
+                opening = "こんにちは。"
+            if opening:
+                reply = opening + "今日は何を一緒に進めましょうか？調べものやアイデアの整理、開発の相談など、必要なことを手伝えます。"
+            confidence = {"level": "high", "basis": "挨拶の種類に合わせた自然な会話応答です。", "verified": True}
         elif intent == "affirmative":
             reply = "はい、その前提で進めます。"
             confidence = {"level": "high", "basis": "直前の閉じた質問に対する肯定応答として解釈しました。", "verified": True}
