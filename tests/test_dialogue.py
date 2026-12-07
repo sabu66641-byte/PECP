@@ -368,3 +368,14 @@ def test_informal_iie_is_negative_after_colloquial_polar_question():
         "いや", report("いや"), {"turns": [previous], "related_conversations": []}
     )
     assert result["details"]["intent"] == "negative_answer"
+
+
+
+def test_greetings_match_language_and_time_of_day():
+    morning = PECPDialogue().compose("おはよう", report("おはよう"))
+    evening = PECPDialogue().compose("こんばんは", report("こんばんは"))
+    english = PECPDialogue().compose("hello", report("hello"))
+    assert morning["reply"].startswith("おはようございます。")
+    assert evening["reply"].startswith("こんばんは。")
+    assert english["reply"].startswith("Hello.")
+    assert "What can I help you with today?" in english["reply"]
