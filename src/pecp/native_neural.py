@@ -405,18 +405,28 @@ class NativeTransformerTrainer:
     def fit(self, dataset: NativeModelDataset, *, epochs: int = 1, batch_size: int = 8,
             max_steps: int = 100, seed: int = 17, vocab_size: int | None = None,
             max_examples_per_epoch: int = 20_000, resume: bool = False) -> dict[str, Any]:
-        if not isinstance(dataset, NativeModelDataset):
-            raise TypeError("fit_requires_NativeModelDataset")
+        """Train from an in-memory dataset or a re-iterable rights-gated corpus stream."""
+        if not hasattr(dataset, "iter_documents") and not hasattr(dataset, "documents"):
+            raise TypeError("fit_requires_reiterable_native_dataset")
         if not 1 <= epochs <= 100 or not 1 <= batch_size <= 64:
             raise ValueError("training_epochs_or_batch_size_out_of_range")
         if not 1 <= max_steps <= 100_000 or not 1 <= max_examples_per_epoch <= 100_000:
             raise ValueError("training_step_or_example_limit_out_of_range")
         torch, nn = NativeDecoderOnlyTransformer._torch_module()
         torch.manual_seed(seed)
-        train_rows = dataset.documents("train")
-        validation_rows = dataset.documents("validation")
-        if not train_rows:
+        rng = random.Random(seed)
+
+        def rows(split: str | None = None):
+            iterator = getattr(dataset, "iter_documents", None)
+            if callable(iterator):
+                return iterator(split)
+            return iter(dataset.documents(split))
+
+        train_count = sum(1 for _ in rows("train"))
+        validation_count = sum(1 for _ in rows("validation"))
+        if not train_count:
             raise ValueError("native_transformer_requires_training_documents")
+
         if resume:
             if self.model is None or self.tokenizer is None:
                 raise ValueError("resume_requires_loaded_native_transformer_checkpoint")
@@ -435,10 +445,23 @@ class NativeTransformerTrainer:
                 "training_utf8_bytes": None,
             }
         else:
+            # Fit BPE on a deterministic reservoir of documents spread across the
+            # entire corpus, not merely the first shard or first large document.
+            tokenizer_sample: list[str] = []
+            seen_documents = 0
+            for row in rows("train"):
+                seen_documents += 1
+                if len(tokenizer_sample) < 256:
+                    tokenizer_sample.append(row.text)
+                else:
+                    slot = rng.randrange(seen_documents)
+                    if slot < len(tokenizer_sample):
+                        tokenizer_sample[slot] = row.text
             tokenizer = ByteBPETokenizer()
             tokenizer_report = tokenizer.train(
-                (row.text for row in train_rows),
+                tokenizer_sample,
                 vocab_size=vocab_size or self.model_config["vocab_size"],
+                max_training_characters=100_000,
             )
             config = dict(self.model_config)
             config["vocab_size"] = tokenizer.vocab_size
@@ -447,47 +470,37 @@ class NativeTransformerTrainer:
                 model._model.parameters(), lr=self.learning_rate,
                 weight_decay=self.weight_decay,
             )
+
         config = dict(model.config)
-        rng = random.Random(seed)
-        train_sequences = [
-            tokenizer.encode(row.text, add_special_tokens=True)
-            for row in train_rows
-        ]
-        validation_sequences = [
-            tokenizer.encode(row.text, add_special_tokens=True)
-            for row in validation_rows
-        ]
-        # Reservoir sampling keeps the window index bounded even for a large corpus.
-        train_windows: list[tuple[list[int], int]] = []
+        # Reservoir-sample bounded token windows. Only sampled windows are kept;
+        # complete tokenized corpora are never materialized in memory.
+        train_windows: list[list[int]] = []
         seen_windows = 0
-        for sequence in train_sequences:
+        for row in rows("train"):
+            sequence = tokenizer.encode(row.text, add_special_tokens=True)
             for offset in range(max(1, len(sequence) - 1)):
+                chunk = sequence[offset:offset + config["max_seq_len"] + 1]
+                if len(chunk) < 2:
+                    continue
                 seen_windows += 1
-                candidate = (sequence, offset)
                 if len(train_windows) < max_examples_per_epoch:
-                    train_windows.append(candidate)
+                    train_windows.append(chunk)
                 else:
                     slot = rng.randrange(seen_windows)
                     if slot < max_examples_per_epoch:
-                        train_windows[slot] = candidate
+                        train_windows[slot] = chunk
         if not train_windows:
             raise ValueError("native_transformer_training_sequences_too_short")
+
         model.train()
         losses: list[float] = []
         step = 0
         for epoch in range(epochs):
             rng.shuffle(train_windows)
-            for start in range(0, len(train_windows), batch_size):
-                selected = train_windows[start:start + batch_size]
-                inputs, targets = [], []
-                for sequence, offset in selected:
-                    chunk = sequence[offset:offset + config["max_seq_len"] + 1]
-                    if len(chunk) < 2:
-                        continue
-                    inputs.append(chunk[:-1])
-                    targets.append(chunk[1:])
-                if not inputs:
-                    continue
+            for start_index in range(0, len(train_windows), batch_size):
+                selected = train_windows[start_index:start_index + batch_size]
+                inputs = [chunk[:-1] for chunk in selected]
+                targets = [chunk[1:] for chunk in selected]
                 width = max(map(len, inputs))
                 input_tensor = torch.full((len(inputs), width), PAD_ID, dtype=torch.long)
                 target_tensor = torch.full((len(inputs), width), -100, dtype=torch.long)
@@ -513,7 +526,12 @@ class NativeTransformerTrainer:
             self.training_state["epochs_completed"] += 1
             if step >= max_steps:
                 break
+
         self.model, self.tokenizer, self.optimizer = model, tokenizer, optimizer
+        validation_sequences = (
+            tokenizer.encode(row.text, add_special_tokens=True)
+            for row in rows("validation")
+        )
         evaluation = self.evaluate_sequences(validation_sequences)
         validation_loss = evaluation.get("mean_loss")
         if validation_loss is not None:
@@ -521,7 +539,9 @@ class NativeTransformerTrainer:
             if previous is None or validation_loss < previous:
                 self.training_state["best_validation_loss"] = validation_loss
         dataset_digest = hashlib.sha256()
-        for row in dataset.documents():
+        all_count = 0
+        for row in rows():
+            all_count += 1
             text_digest = hashlib.sha256(row.text.encode("utf-8")).hexdigest()
             dataset_digest.update(
                 f"{row.split}:{row.document_id}:{row.source}:{text_digest}\\n".encode("utf-8")
@@ -531,8 +551,11 @@ class NativeTransformerTrainer:
             "last_validation": evaluation,
             "seed": seed,
             "tokenizer": tokenizer_report,
-            "train_documents": len(train_rows),
-            "validation_documents": len(validation_rows),
+            "train_documents": train_count,
+            "validation_documents": validation_count,
+            "total_documents_fingerprinted": all_count,
+            "sampled_training_windows": len(train_windows),
+            "available_training_windows_seen": seen_windows,
             "dataset_fingerprint": dataset_digest.hexdigest(),
             "training_config": {
                 "learning_rate": self.learning_rate,
@@ -556,16 +579,15 @@ class NativeTransformerTrainer:
             "external_model_required": False,
         }
 
-    def evaluate_sequences(self, sequences: list[list[int]]) -> dict[str, Any]:
+    def evaluate_sequences(self, sequences: Iterable[list[int]]) -> dict[str, Any]:
         if self.model is None:
             return {"status": "model_unavailable", "mean_loss": None}
-        if not sequences:
-            return {"status": "no_validation_documents", "mean_loss": None, "perplexity": None}
         torch, nn = NativeDecoderOnlyTransformer._torch_module()
         self.model.eval()
-        total_loss, total_tokens = 0.0, 0
+        total_loss, total_tokens, document_count = 0.0, 0, 0
         with torch.no_grad():
             for sequence in sequences:
+                document_count += 1
                 for offset in range(0, max(1, len(sequence) - 1), self.model.config["max_seq_len"]):
                     chunk = sequence[offset:offset + self.model.config["max_seq_len"] + 1]
                     if len(chunk) < 2:
@@ -579,26 +601,30 @@ class NativeTransformerTrainer:
                     )
                     total_loss += float(loss.item())
                     total_tokens += targets.numel()
+        if document_count == 0:
+            return {"status": "no_validation_documents", "mean_loss": None, "perplexity": None}
         if total_tokens == 0:
             return {"status": "no_validation_tokens", "mean_loss": None, "perplexity": None}
         mean_loss = total_loss / total_tokens
         return {
             "status": "evaluated",
-            "documents": len(sequences),
+            "documents": document_count,
             "tokens": total_tokens,
             "mean_loss": mean_loss,
             "perplexity": math.exp(min(mean_loss, 50.0)),
-            "split": "validation",
             "training_data_used_for_evaluation": False,
         }
 
-    def evaluate(self, dataset: NativeModelDataset) -> dict[str, Any]:
+    def evaluate(self, dataset: NativeModelDataset, *, split: str = "validation") -> dict[str, Any]:
         if self.tokenizer is None:
             return {"status": "model_unavailable", "mean_loss": None}
-        rows = dataset.documents("validation")
-        return self.evaluate_sequences([
+        if split not in {"validation", "test"}:
+            raise ValueError("evaluation_split_must_be_validation_or_test")
+        iterator = getattr(dataset, "iter_documents", None)
+        rows = iterator(split) if callable(iterator) else iter(dataset.documents(split))
+        return self.evaluate_sequences(
             self.tokenizer.encode(row.text, add_special_tokens=True) for row in rows
-        ])
+        )
 
     def generate(self, prompt: str, *, max_new_tokens: int = 80,
                  temperature: float = 0.8, top_k: int = 40, seed: int = 0) -> dict[str, Any]:

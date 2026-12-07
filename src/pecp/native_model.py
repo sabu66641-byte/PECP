@@ -146,14 +146,16 @@ class NativeModelDataset:
             "added": True,
         }
 
-    def documents(self, split: str | None = None) -> list[NativeModelDocument]:
+    def iter_documents(self, split: str | None = None):
+        """Yield documents in stable order; callers may consume them incrementally."""
         if split not in {None, "train", "validation"}:
             raise ValueError("unknown_dataset_split")
-        rows = [
-            item for item in self._documents.values()
-            if split is None or item.split == split
-        ]
-        return sorted(rows, key=lambda item: item.document_id)
+        for item in sorted(self._documents.values(), key=lambda row: row.document_id):
+            if split is None or item.split == split:
+                yield item
+
+    def documents(self, split: str | None = None) -> list[NativeModelDocument]:
+        return list(self.iter_documents(split))
 
     def report(self) -> dict[str, Any]:
         rows = list(self._documents.values())

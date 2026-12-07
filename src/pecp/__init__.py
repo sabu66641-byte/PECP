@@ -12,6 +12,7 @@ from .runtime import PECPRuntime
 from .public_sources import FederatedPublicResearchAdapter, public_research_source_catalog
 from .native_model import NativeCharacterLanguageModel, NativeModelDataset
 from .native_neural import ByteBPETokenizer, NativeDecoderOnlyTransformer, NativeTransformerTrainer
+from .corpus import NativeCorpusStream
 
 __all__ = [
     "CognitiveSnapshot",
@@ -35,6 +36,7 @@ __all__ = [
     "ByteBPETokenizer",
     "NativeDecoderOnlyTransformer",
     "NativeTransformerTrainer",
+    "NativeCorpusStream",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",

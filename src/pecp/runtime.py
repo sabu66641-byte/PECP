@@ -75,7 +75,7 @@ class PECPRuntime:
             "model": self.native_language_model.report(),
             "dataset": self.native_model_dataset.report(),
             "transformer": self.native_transformer.report(),
-            "dialogue_integration": "disabled_until_held_out_quality_gates_pass",
+            "dialogue_integration": "shadow_candidate_audit_only_until_held_out_quality_gates_pass",
         }
 
     def save_native_language_artifacts(
@@ -108,9 +108,35 @@ class PECPRuntime:
             max_steps=max_steps, seed=seed, vocab_size=vocab_size, resume=resume,
         )
 
+    def train_native_transformer_from_jsonl(
+        self, corpus_path: str, *, epochs: int = 1, batch_size: int = 8,
+        max_steps: int = 100, seed: int = 17, vocab_size: int = 512,
+        max_examples_per_epoch: int = 20_000, resume: bool = False,
+    ) -> dict:
+        """Train from a locally staged, rights-reviewed JSONL corpus without loading it all into RAM."""
+        from .corpus import NativeCorpusStream
+        corpus = NativeCorpusStream(corpus_path)
+        corpus_report = corpus.report()
+        training = self.native_transformer.fit(
+            corpus, epochs=epochs, batch_size=batch_size, max_steps=max_steps,
+            seed=seed, vocab_size=vocab_size,
+            max_examples_per_epoch=max_examples_per_epoch, resume=resume,
+        )
+        return {"corpus": corpus_report, "training": training}
+
     def evaluate_native_transformer(self) -> dict:
         """Evaluate the native Transformer exclusively on the held-out validation split."""
         return self.native_transformer.evaluate(self.native_model_dataset)
+
+    def evaluate_native_transformer_jsonl(self, corpus_path: str) -> dict:
+        """Evaluate validation and untouched test partitions from a reviewed corpus."""
+        from .corpus import NativeCorpusStream
+        corpus = NativeCorpusStream(corpus_path)
+        return {
+            "validation": self.native_transformer.evaluate(corpus, split="validation"),
+            "test": self.native_transformer.evaluate(corpus, split="test"),
+            "corpus": corpus.report(),
+        }
 
     def generate_native_transformer_candidate(
         self, prompt: str, *, max_new_tokens: int = 80,
