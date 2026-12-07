@@ -6,7 +6,7 @@ This is PECP's first native neural language-model training path. It contains:
 
 - A deterministic byte-level BPE tokenizer trained only on the authorized training split.
 - A compact causal decoder-only Transformer with learned positional embeddings, causal self-attention, residual blocks, GELU feed-forward layers, and tied input/output token embeddings.
-- A local next-token training loop using AdamW, gradient clipping, bounded training windows, deterministic seeds, and held-out validation.
+- A local next-token training loop using AdamW, gradient clipping, deterministic seeds, bounded reservoir-sampled token windows, and streaming held-out validation.
 - Autoregressive sampling with bounded context, token count, temperature, and top-k.
 - Atomic model checkpoints containing model weights, tokenizer merges, architecture configuration, optimizer state, and training metadata.
 - A runtime bridge that runs PECP's six-faculty analysis before generation and again over the generated candidate.
@@ -180,12 +180,12 @@ into model training automatically.
 
 ## Current limitations
 
-- The tokenizer is byte-level BPE, not a linguistically optimized Japanese tokenizer.
+- The tokenizer is byte-level BPE, not yet a linguistically optimized Japanese tokenizer. It is trained from a bounded, deterministic sample of the training corpus.
 - The Transformer is randomly initialized and has no pretrained knowledge.
 - A small corpus and short training run will produce low-quality, often incoherent output.
-- No large-scale training corpus, distributed training, mixed precision, or GPU acceleration is included.
+- No large-scale corpus is bundled or automatically downloaded. Streaming JSONL ingestion is implemented, but distributed training, mixed precision, and GPU acceleration are not included.
 - The six-faculty bridge audits candidate text but does not turn token prediction into semantic reasoning.
-- The model is not connected to the default chat response path.
+- The model is connected to the chat request path only as a shadow candidate: when an explicitly configured checkpoint is loaded, PECP generates a bounded candidate and audits it with the six faculties. The candidate is not promoted to the visible answer until independent quality gates pass.
 - No claim is made that PECP currently matches ChatGPT, demonstrates AGI, or demonstrates ASI.
 
 ## Next gates
