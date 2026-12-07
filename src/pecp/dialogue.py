@@ -102,19 +102,47 @@ def _extractive_summary(text: str, limit: int = 4) -> str:
 
 
 def _is_yes_no_question(text: str) -> bool:
-    """Recognize a prior closed question; open questions must not consume 'ええ' as yes."""
+    """Classify a preceding turn as polar or open-ended, including colloquial forms."""
     source = _text(text, 600).rstrip()
     if not source.endswith(("?", "？")):
         return False
     body = source[:-1].strip().casefold()
-    if re.search(r"(何|なに|誰|だれ|どこ|どんな|どう|いつ|なぜ|どうして|どうやって|どの|いくつ|いくら|what|which|who|where|when|why|how)", body):
+    if not body:
         return False
-    if re.match(r"^(would you like me to|do you want me to|should i|can i|may i|shall i|is it okay if|are you okay with)\b", body):
-        return True
-    return bool(re.search(
-        r"(ですか|ますか|でしょうか|よろしいですか|いいですか|でいいですか|でよいですか|可能ですか|できますか|しますか|でしょう)$",
+    # Wh-forms and Japanese interrogative expressions request content, not yes/no.
+    if re.search(
+        r"(何|なに|誰|だれ|どこ|どんな|どう|どれ|どっち|どちら|いつ|なぜ|どうして|どうやって|どの|いくつ|いくら|どれくらい|どのくらい|いかが|what|which|who|where|when|why|how)",
         body,
-    ))
+    ):
+        return False
+    # A question mark without an interrogative expression is a polar question in
+    # Japanese conversational text, including omitted predicates ("これでいい？").
+    return True
+
+
+def _short_reply_kind(prompt: str, previous: dict | None) -> str:
+    """Resolve elliptical replies conservatively against the immediately prior assistant turn."""
+    normalized = prompt.strip().casefold().strip("！!。．.？? ")
+    if not normalized:
+        return "other"
+    negative = {"いいえ", "いや", "違う", "ちがう", "no", "nope", "nah"}
+    affirmative = {
+        "ええ", "はい", "うん", "そう", "そうだね", "そうですね", "もちろん",
+        "もちろんです", "その通り", "そのとおり", "ok", "okay", "yeah",
+        "yes", "yep", "sure", "absolutely", "当然", "承知しました",
+    }
+    qualified = {
+        "たぶん", "おそらく", "場合による", "微妙", "わからない", "分からない",
+        "maybe", "perhaps", "it depends", "not sure", "i don't know",
+    }
+    if normalized in qualified:
+        return "qualified_answer"
+    previous_assistant = _text((previous or {}).get("assistant"), 600)
+    if normalized in negative and _is_yes_no_question(previous_assistant):
+        return "negative_answer"
+    if normalized in affirmative and _is_yes_no_question(previous_assistant):
+        return "affirmative"
+    return "acknowledgement"
 
 
 def _intent(prompt: str, previous: dict | None = None) -> str:
@@ -125,24 +153,18 @@ def _intent(prompt: str, previous: dict | None = None) -> str:
     if any(x in source for x in ("ありがとう", "助かった", "感謝")):
         return "thanks"
     previous_assistant = _text((previous or {}).get("assistant"), 600)
-    if re.fullmatch(r"いや[！!。．\s]*", lower) and _is_yes_no_question(previous_assistant):
-        return "negative_answer"
-    if re.match(r"^(いや|違う|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
+    if re.match(r"^(いや|違う|ちがう|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
+        if re.fullmatch(r"(いや|違う|ちがう)[！!。．.\s]*", lower) and _is_yes_no_question(previous_assistant):
+            return "negative_answer"
         return "correction"
     short_reply = re.fullmatch(
-        r"(ええ|はい|うん|そう|そうだね|そうですね|なるほど|わかった|分かった|了解|ok|okay|yeah|yes|yep|sure|いいえ|いや|no|nope)[！!。．.\s]*",
+        r"(ええ|はい|うん|そう|そうだね|そうですね|なるほど|わかった|分かった|了解|もちろん|もちろんです|その通り|そのとおり|たぶん|おそらく|場合による|微妙|わからない|分からない|ok|okay|yeah|yes|yep|sure|absolutely|maybe|perhaps|it depends|not sure|i don't know|いいえ|いや|no|nope|nah)[！!。．.\s]*",
         lower,
     )
     if short_reply:
         if source.rstrip().endswith(("?", "？")):
             return "question"
-        if _is_yes_no_question(previous_assistant):
-            normalized = lower.strip("！!。．. ")
-            if normalized in {"いいえ", "いや", "no", "nope"}:
-                return "negative_answer"
-            if normalized in {"ええ", "はい", "うん", "そう", "そうだね", "そうですね", "ok", "okay", "yeah", "yes", "yep", "sure"}:
-                return "affirmative"
-        return "acknowledgement"
+        return _short_reply_kind(source, previous)
     if any(x in source for x in ("要約", "まとめて", "要点を", "短くして")):
         return "summarize"
     if any(x in source for x in ("推敲", "校正", "添削", "言い換え", "書き直", "自然な文章に")):
@@ -415,6 +437,9 @@ class PECPDialogue:
         elif intent == "negative_answer":
             reply = "わかりました。その案は前提にせず、別の方向で考えます。"
             confidence = {"level": "high", "basis": "直前の閉じた質問に対する否定応答として解釈しました。", "verified": True}
+        elif intent == "qualified_answer":
+            reply = "断定ではなく、条件付きの返答として受け取りました。どの条件が判断を左右するかを踏まえて進めます。"
+            confidence = {"level": "medium", "basis": "不確実性を含む短い返答として解釈し、肯定・否定に丸めていません。", "verified": False}
         elif intent == "thanks":
             reply = "どういたしまして。"
             confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
