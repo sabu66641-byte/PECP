@@ -24,7 +24,7 @@ jobs:
           scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
           if not scripts:
               raise SystemExit("No inline browser script found")
-          Path("/tmp/pecp-chat-ui.js").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/pecp-chat-ui.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/pecp-chat-ui.js
       - run: pytest
