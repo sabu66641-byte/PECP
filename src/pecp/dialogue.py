@@ -115,8 +115,13 @@ def _is_yes_no_question(text: str) -> bool:
         body,
     ):
         return False
-    # A question mark without an interrogative expression is a polar question in
-    # Japanese conversational text, including omitted predicates ("これでいい？").
+    if re.search(
+        r"(とは|って何|意味(?:は|を)|について|説明(?:して|してください)?|教えて|どういうこと|どういう意味|tell me about|explain|describe|give me)",
+        body,
+    ) or re.search(r"(?:は|とは|について|って)$", body):
+        return False
+    # A remaining question mark is treated as a polar question, including
+    # omitted predicates ("これでいい？"). Ambiguous fragments stay non-committal.
     return True
 
 
