@@ -210,6 +210,7 @@ def _write_reviewed_corpus(path, count=80):
         rows.append({
             "document_id": f"doc-{index}",
             "document_family": family,
+            "split_group_id": family,
             "source_url": f"https://example.org/docs/{index}",
             "publisher": "Test Publisher",
             "license_id": "CC0-1.0",
