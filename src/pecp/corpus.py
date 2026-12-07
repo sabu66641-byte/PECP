@@ -66,7 +66,7 @@ class NativeCorpusStream:
 
     def _validate(self, row: dict, line_number: str) -> NativeModelDocument:
         required = (
-            "document_id", "document_family", "source_url", "publisher",
+            "document_id", "document_family", "split_group_id", "source_url", "publisher",
             "license_id", "rights_basis", "language", "text", "sha256",
         )
         if any(not isinstance(row.get(key), str) or not row[key].strip() for key in required):
@@ -85,8 +85,10 @@ class NativeCorpusStream:
         digest = sha256(text.encode("utf-8")).hexdigest()
         if digest != row["sha256"].lower():
             raise ValueError(f"corpus_content_sha256_mismatch:{line_number}")
-        family = row["document_family"].strip()
-        bucket = int(sha256(family.encode("utf-8")).hexdigest()[:8], 16) % 100
+        # The curator must put same-source-family and near-duplicate documents
+        # into one split_group_id. This prevents leakage across all three splits.
+        split_group = row["split_group_id"].strip()
+        bucket = int(sha256(split_group.encode("utf-8")).hexdigest()[:8], 16) % 100
         if bucket < self.test_percent:
             split = "test"
         elif bucket < self.test_percent + self.validation_percent:
@@ -97,7 +99,9 @@ class NativeCorpusStream:
             document_id=row["document_id"].strip(),
             source=(
                 f"{row['publisher'].strip()} | {row['source_url'].strip()} | "
-                f"{row['license_id'].strip()} | {row['rights_basis'].strip()}"
+                f"{row['license_id'].strip()} | {row['rights_basis'].strip()} | "
+                f"family={row['document_family'].strip()} | group={split_group} | "
+                f"language={row['language']}"
             )[:500],
             text=text,
             split=split,
@@ -131,7 +135,8 @@ class NativeCorpusStream:
             "split_documents": dict(counts),
             "split_characters": dict(chars),
             "language_documents": dict(languages),
-            "split_strategy": "stable_document_family_hash",
+            "split_strategy": "stable_curated_split_group_hash",
+            "split_grouping_must_cover_source_families_and_near_duplicates": True,
             "validation_percent": self.validation_percent,
             "test_percent": self.test_percent,
             "commercial_training_permission_required": True,
