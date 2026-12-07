@@ -13,6 +13,8 @@ ingestion. This document is not legal advice.
 | Project Gutenberg | Large English literary collection | Candidate only after item-by-item rights review under Japanese law. Its own terms warn that non-US users must check local copyright status. Do not bulk-download from the main website; follow its mirror/offline-catalog guidance. |
 | JParaCrawl | 22 million English-Japanese sentence pairs in v3.0; web-crawled and automatically aligned | Not approved for ingestion. Confirm dataset-specific terms, rights in source pages, and redistribution/training permissions before use. Parallel translation pairs are not a substitute for natural dialogue data. |
 
+| Common Corpus (PleIAs) | Dataset card reports 2.27 trillion tokens across 45 languages, explicitly including Japanese and English; per-document license/provenance metadata | Strong candidate for a filtered JP/EN subset. The publisher states that the corpus is permissively licensed for commercial and non-commercial use. Do not mirror the full dataset: the repository currently reports multiple terabytes. Filter by language and an explicit per-record license allowlist, preserve original identifiers and provenance, and retain only the subset needed for PECP. The dataset card is a source-level statement; the individual record's license field remains authoritative for ingestion. |
+
 ## Required ingestion record
 
 Every document must have:
@@ -53,3 +55,4 @@ document and a separate held-out evaluation split remain mandatory.
 - Project Gutenberg terms: https://www.gutenberg.org/policy/terms_of_use.html
 - Project Gutenberg permission guidance: https://www.gutenberg.org/policy/permission.html
 - JParaCrawl project page: https://www.kecl.ntt.co.jp/icl/lirg/jparacrawl/
+- Common Corpus dataset card and provenance fields: https://huggingface.co/datasets/PleIAs/common_corpus
