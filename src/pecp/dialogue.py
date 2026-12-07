@@ -124,18 +124,20 @@ def _intent(prompt: str, previous: dict | None = None) -> str:
         return "greeting"
     if any(x in source for x in ("ありがとう", "助かった", "感謝")):
         return "thanks"
+    previous_assistant = _text((previous or {}).get("assistant"), 600)
+    if re.fullmatch(r"いや[！!。．\s]*", lower) and _is_yes_no_question(previous_assistant):
+        return "negative_answer"
     if re.match(r"^(いや|違う|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
         return "correction"
     short_reply = re.fullmatch(
-        r"(ええ|はい|うん|そう|そうだね|そうですね|なるほど|わかった|分かった|了解|ok|okay|yeah|yes|yep|sure|いいえ|いや|no|nope)[！!。．\s]*",
+        r"(ええ|はい|うん|そう|そうだね|そうですね|なるほど|わかった|分かった|了解|ok|okay|yeah|yes|yep|sure|いいえ|いや|no|nope)[！!。．.\s]*",
         lower,
     )
     if short_reply:
         if source.rstrip().endswith(("?", "？")):
             return "question"
-        previous_assistant = _text((previous or {}).get("assistant"), 600)
         if _is_yes_no_question(previous_assistant):
-            normalized = lower.strip("！!。． ")
+            normalized = lower.strip("！!。．. ")
             if normalized in {"いいえ", "いや", "no", "nope"}:
                 return "negative_answer"
             if normalized in {"ええ", "はい", "うん", "そう", "そうだね", "そうですね", "ok", "okay", "yeah", "yes", "yep", "sure"}:
