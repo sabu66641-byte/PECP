@@ -37,6 +37,13 @@ def get_runtime() -> PECPRuntime:
     global RUNTIME
     if RUNTIME is None:
         RUNTIME = PECPRuntime(MEMORY_PATH)
+        checkpoint = os.environ.get("PECP_NATIVE_TRANSFORMER_CHECKPOINT", "").strip()
+        if checkpoint:
+            checkpoint_path = Path(checkpoint)
+            if checkpoint_path.is_file():
+                RUNTIME.load_native_transformer_checkpoint(str(checkpoint_path))
+            else:
+                print("Configured native Transformer checkpoint is unavailable.", flush=True)
     return RUNTIME
 
 
@@ -79,7 +86,14 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._send(401, {"error": "unauthorized"}, "application/json; charset=utf-8")
                 return
-            self._send(200, {"status": "ready", "runtime": "PECP_INTERNAL", "language_generation": "external_surface_realizer" if LANGUAGE_REALIZER.enabled else "native_fallback"}, "application/json; charset=utf-8")
+            runtime = get_runtime()
+            self._send(200, {
+                "status": "ready",
+                "runtime": "PECP_INTERNAL",
+                "language_generation": "external_surface_realizer" if LANGUAGE_REALIZER.enabled else "native_fallback",
+                "native_transformer": runtime.native_transformer_report().get("status", "unavailable"),
+                "native_transformer_chat_path": "shadow_audit_only_until_quality_gate_passes",
+            }, "application/json; charset=utf-8")
             return
         self._send(404, {"error": "not_found"}, "application/json; charset=utf-8")
 
@@ -175,6 +189,43 @@ class PECPRequestHandler(BaseHTTPRequestHandler):
                     session_id=session_id,
                 )
                 payload = DIALOGUE.compose(message.strip(), report, dialogue_context)
+                # A loaded PECP-owned Transformer is exercised in a shadow path.
+                # Its candidate is audited by the six faculties but is never
+                # substituted for the user-facing answer until independent
+                # dialogue-quality gates have passed.
+                native_status = runtime.native_transformer_report().get("status", "untrained")
+                native_trace = {"status": native_status, "candidate_promoted": False}
+                if native_status == "ready":
+                    try:
+                        native_prompt = (
+                            "PRIOR_CONTEXT\\n" + dialogue_context.get("prior_text", "")[-1_200:]
+                            + "\\nUSER_INPUT\\n" + message.strip()
+                        )
+                        candidate = runtime.generate_native_transformer_candidate(
+                            native_prompt, max_new_tokens=64, temperature=0.7, top_k=32,
+                        )
+                        candidate_text = candidate.get("text", "").strip()
+                        if candidate_text:
+                            audit = runtime.think(
+                                candidate_text,
+                                context={"prior_text": dialogue_context.get("prior_text", "")},
+                                session_id=("native-audit-" + session_id)[:80],
+                            )
+                            native_trace = {
+                                "status": "candidate_audited",
+                                "candidate_epistemic_status": "unverified_research_candidate",
+                                "candidate_promoted": False,
+                                "audit_faculties": sorted(audit.get("six_faculties", {}).keys()),
+                            }
+                        else:
+                            native_trace = {"status": "empty_candidate", "candidate_promoted": False}
+                    except Exception as exc:
+                        native_trace = {
+                            "status": "candidate_path_failed",
+                            "error_type": type(exc).__name__,
+                            "candidate_promoted": False,
+                        }
+                payload.setdefault("details", {})["native_transformer"] = native_trace
                 payload = LANGUAGE_REALIZER.realize(message.strip(), dialogue_context, payload)
                 DIALOGUE.record_turn(
                     runtime.kernel, session_id, message.strip(), payload["reply"],
