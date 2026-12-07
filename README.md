@@ -249,3 +249,19 @@ This is an initial research baseline, **not** a Transformer or a general-purpose
 ## Native PECP language model (no external model)
 
 PECP includes a locally trainable byte-level BPE tokenizer and a compact decoder-only Transformer. The neural implementation uses the optional local PyTorch framework (install the CPU wheel from the official PyTorch CPU index), starts from random initialization, and trains only on explicitly authorized local data. It does not call a hosted model, external API, or pretrained model provider. The six-faculty runtime can analyze inputs and audit generated candidates; governance keeps all neural output unverified until independently validated. See docs/native-transformer.md.
+
+
+### Native Japanese/English corpus training
+
+PECP includes a rights-gated JSONL corpus stream for larger local datasets. Every
+document requires a source URL, publisher, license, rights basis, explicit
+rights-review and commercial-training attestations, language, family-level
+split key, and a verified SHA-256. The trainer streams the corpus, keeps train,
+validation, and test families separate, and reservoir-samples a bounded set of
+training windows. No external model is required. See
+[docs/native-transformer.md](docs/native-transformer.md) and
+[docs/corpus-acquisition.md](docs/corpus-acquisition.md).
+
+This is a scalable ingestion/training path, not a claim that a large corpus has
+already been acquired or trained. No model is automatically trained on user
+conversations or browser history.
