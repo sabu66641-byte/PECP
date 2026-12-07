@@ -615,13 +615,16 @@ class NativeTransformerTrainer:
             "training_data_used_for_evaluation": False,
         }
 
-    def evaluate(self, dataset: NativeModelDataset) -> dict[str, Any]:
+    def evaluate(self, dataset: NativeModelDataset, *, split: str = "validation") -> dict[str, Any]:
         if self.tokenizer is None:
             return {"status": "model_unavailable", "mean_loss": None}
-        rows = dataset.documents("validation")
-        return self.evaluate_sequences([
+        if split not in {"validation", "test"}:
+            raise ValueError("evaluation_split_must_be_validation_or_test")
+        iterator = getattr(dataset, "iter_documents", None)
+        rows = iterator(split) if callable(iterator) else iter(dataset.documents(split))
+        return self.evaluate_sequences(
             self.tokenizer.encode(row.text, add_special_tokens=True) for row in rows
-        ])
+        )
 
     def generate(self, prompt: str, *, max_new_tokens: int = 80,
                  temperature: float = 0.8, top_k: int = 40, seed: int = 0) -> dict[str, Any]:
