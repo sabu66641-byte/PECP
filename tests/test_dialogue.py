@@ -334,3 +334,37 @@ def test_english_yes_is_not_assumed_after_an_open_question():
         {"turns": [previous], "related_conversations": []},
     )
     assert result["details"]["intent"] == "acknowledgement"
+
+
+
+def test_ee_answers_colloquial_polar_question_as_affirmative():
+    previous = {"user": "この変更でよい？", "assistant": "この方向で進めていい？"}
+    result = PECPDialogue().compose(
+        "ええ", report("ええ"), {"turns": [previous], "related_conversations": []}
+    )
+    assert result["details"]["intent"] == "affirmative"
+
+
+def test_ee_after_open_どう_question_remains_noncommittal():
+    previous = {"user": "どう思いますか？", "assistant": "この案についてどう思いますか？"}
+    result = PECPDialogue().compose(
+        "ええ", report("ええ"), {"turns": [previous], "related_conversations": []}
+    )
+    assert result["details"]["intent"] == "acknowledgement"
+
+
+def test_qualified_short_reply_preserves_uncertainty():
+    previous = {"user": "この案で進めますか？", "assistant": "この案で進めてよいですか？"}
+    result = PECPDialogue().compose(
+        "場合による", report("場合による"), {"turns": [previous], "related_conversations": []}
+    )
+    assert result["details"]["intent"] == "qualified_answer"
+    assert "条件付き" in result["reply"]
+
+
+def test_informal_iie_is_negative_after_colloquial_polar_question():
+    previous = {"user": "これでいい？", "assistant": "このまま進めていい？"}
+    result = PECPDialogue().compose(
+        "いや", report("いや"), {"turns": [previous], "related_conversations": []}
+    )
+    assert result["details"]["intent"] == "negative_answer"
