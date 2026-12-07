@@ -1,4 +1,6 @@
 import math
+import hashlib
+import json
 
 import pytest
 
@@ -7,6 +9,7 @@ from pecp import (
     NativeModelDataset,
     NativeTransformerTrainer,
     PECPRuntime,
+    NativeCorpusStream,
 )
 
 
@@ -191,3 +194,80 @@ def test_runtime_connects_native_model_to_six_faculties_without_auto_promotion(t
     assert loaded["status"] == "restored"
     assert restored.native_model_dataset.report()["document_count"] == 4
     assert restored.native_transformer_report()["status"] == "ready"
+
+
+
+def _write_reviewed_corpus(path, count=80):
+    rows = []
+    seen_splits = set()
+    index = 0
+    while len(seen_splits) < 3 or index < count:
+        family = f"source-family-{index}"
+        bucket = int(hashlib.sha256(family.encode()).hexdigest()[:8], 16) % 100
+        split = "test" if bucket < 5 else "validation" if bucket < 15 else "train"
+        seen_splits.add(split)
+        text = f"PECP native corpus sample {index}. 日本語と English の文章です。"
+        rows.append({
+            "document_id": f"doc-{index}",
+            "document_family": family,
+            "source_url": f"https://example.org/docs/{index}",
+            "publisher": "Test Publisher",
+            "license_id": "CC0-1.0",
+            "rights_basis": "Synthetic fixture created for tests",
+            "rights_reviewed": True,
+            "commercial_training_allowed": True,
+            "language": "ja" if index % 2 else "en",
+            "text": text,
+            "sha256": hashlib.sha256(text.encode()).hexdigest(),
+        })
+        index += 1
+        if index > 500:
+            break
+    path.write_text("\\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+    return rows
+
+
+def test_rights_gated_corpus_stream_validates_provenance_and_splits_by_family(tmp_path):
+    path = tmp_path / "reviewed-corpus.jsonl"
+    rows = _write_reviewed_corpus(path)
+    corpus = NativeCorpusStream(path)
+    report = corpus.report()
+    assert report["documents"] == len(rows)
+    assert set(report["split_documents"]) == {"train", "validation", "test"}
+    assert report["raw_text_loaded_all_at_once"] is False
+    assert len(list(corpus.iter_documents("train"))) == report["split_documents"]["train"]
+
+
+def test_corpus_stream_rejects_unreviewed_or_noncommercial_data(tmp_path):
+    path = tmp_path / "not-cleared.jsonl"
+    rows = _write_reviewed_corpus(path)
+    rows[0]["rights_reviewed"] = False
+    path.write_text(json.dumps(rows[0], ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(PermissionError, match="corpus_rights_not_reviewed"):
+        list(NativeCorpusStream(path).iter_documents())
+
+
+def test_corpus_stream_rejects_content_hash_mismatch(tmp_path):
+    path = tmp_path / "tampered.jsonl"
+    rows = _write_reviewed_corpus(path)
+    rows[0]["text"] += " tampered"
+    path.write_text(json.dumps(rows[0], ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="corpus_content_sha256_mismatch"):
+        list(NativeCorpusStream(path).iter_documents())
+
+
+def test_transformer_trains_from_stream_without_materializing_all_documents(tmp_path):
+    pytest.importorskip("torch")
+    path = tmp_path / "streamed.jsonl"
+    _write_reviewed_corpus(path, count=90)
+    corpus = NativeCorpusStream(path)
+    trainer = make_trainer()
+    result = trainer.fit(
+        corpus, epochs=1, batch_size=2, max_steps=2, seed=13,
+        max_examples_per_epoch=8, vocab_size=280,
+    )
+    assert result["status"] == "trained"
+    assert result["training_state"]["total_documents_fingerprinted"] > 0
+    assert result["training_state"]["sampled_training_windows"] <= 8
+    assert result["validation"]["status"] == "evaluated"
+    assert trainer.evaluate(corpus, split="test")["status"] == "evaluated"
