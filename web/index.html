@@ -329,6 +329,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  }
  async function handleConversationAction(id,action){
   const c=conversations.find(item=>item.id===id);if(!c)return;
+  if(action==="rename"&&c.locked){toast("名前を変更するには先にロックを解除してください");return}
   if(action==="pin")c.pinned=!c.pinned;
   if(action==="rename"){
    const next=window.prompt("新しい会話名を入力してください",c.title);
@@ -350,7 +351,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
     try{await encryptChat(c,pin);if(activeId===id)activeId=null}catch(_){toast("このブラウザでは暗号化ロックを利用できません");return}
    }
   }
-  if(action==="rename"&&c.locked){toast("名前を変更するには先にロックを解除してください");return}
   if(action==="delete"){
    if(!window.confirm("この会話を端末から削除します。この操作は取り消せません。続けますか？"))return;
    conversations=conversations.filter(item=>item.id!==id);
