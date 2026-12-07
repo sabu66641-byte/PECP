@@ -129,6 +129,50 @@ The model is trained locally by default and runs on CPU unless the implementatio
 
 Render Free's local filesystem is not durable. Store checkpoints in a durable location under the operator's control if continuity across restarts is required. This change does not provision a paid disk, database, GPU, or hosted model service.
 
+## Guarded chat-path integration
+
+The web server can load a PECP-owned checkpoint when the operator sets
+`PECP_NATIVE_TRANSFORMER_CHECKPOINT` to an existing checkpoint path before
+startup. The authenticated health response reports whether the model is loaded.
+When loaded, each chat request runs a bounded shadow-generation pass and sends
+the candidate through PECP's six-faculty analysis. The candidate is marked
+unverified and is never substituted for the visible answer. This is deliberate:
+next-token loss alone does not establish dialogue quality, factuality, or safe
+instruction following.
+
+The visible answer remains on the deterministic PECP dialogue path until an
+independent evaluation suite passes. The checkpoint must be stored on durable
+storage; Render Free's local filesystem is not durable. No checkpoint is
+currently bundled with the repository, and no model is automatically trained
+at service startup.
+
+## Large-corpus training readiness
+
+The current implementation is a research baseline, not yet a large-corpus
+training system. The dataset has conservative in-memory limits, tokenizer
+merge training is capped by its configured byte budget, and the trainer
+materializes tokenized documents before sampling windows. Raising the limits
+without changing the data pipeline would increase memory pressure and is not
+an acceptable way to scale training on a small web instance.
+
+A real Japanese/English training run requires:
+- A source manifest recording exact URL, publisher, license, access date,
+  attribution requirements, and redistribution/training permissions.
+- Corpus-level language identification, normalization, deduplication,
+  near-duplicate detection, quality filtering, and contamination checks.
+- Frozen train/validation/test splits made by source/document family, not
+  random adjacent chunks.
+- A streaming or sharded dataset reader, resumable training, bounded
+  checkpoints, and monitored compute/memory budgets.
+- Held-out Japanese and English dialogue, multi-turn coreference, short
+  acknowledgement polarity, factuality, instruction-following, and
+  regression benchmarks.
+
+No large corpus is currently present in the repository. Therefore no
+large-scale Japanese/English training run or resulting quality improvement is
+claimed by this change. Do not ingest private conversations or browser history
+into model training automatically.
+
 ## Current limitations
 
 - The tokenizer is byte-level BPE, not a linguistically optimized Japanese tokenizer.
