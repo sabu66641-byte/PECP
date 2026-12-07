@@ -212,7 +212,7 @@ def test_runtime_exposes_model_but_does_not_train_on_live_dialogue(tmp_path):
     runtime = PECPRuntime(memory_path=str(tmp_path / "memory.jsonl"))
     initial = runtime.native_language_model_report()
     assert initial["model"]["trained_documents"] == 0
-    assert initial["dialogue_integration"] == "disabled_until_held_out_quality_gates_pass"
+    assert initial["dialogue_integration"] == "shadow_candidate_audit_only_until_held_out_quality_gates_pass"
 
     runtime.add_native_model_document(
         "こんにちは。", source="approved-fixture",
