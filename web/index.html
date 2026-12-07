@@ -282,7 +282,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  function closeSidebar(){if(mobileView()){app.classList.remove("mobile-sidebar-open");$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show")}else{app.classList.add("sidebar-collapsed");localStorage.setItem(sidebarKey,"true")} $("sidebarToggle").setAttribute("aria-expanded","false")}
  function toggleSidebar(){if(mobileView()){if($("sidebar").classList.contains("open"))closeSidebar();else openSidebar()}else if(app.classList.contains("sidebar-collapsed"))openSidebar();else closeSidebar()}
  function createConversation(){
-  const c={id:newId(),title:"New Chat",pinned:false,archived:false,locked:false,lockSalt:"",lockHash:"",messages:[]};conversations.unshift(c);activeId=c.id;persistConversations();render();closeSidebar();content.scrollTop=0;
+  const c={id:newId(),title:"New Chat",pinned:false,archived:false,locked:false,lockSalt:"",lockIv:"",lockCiphertext:"",messages:[]};conversations.unshift(c);activeId=c.id;persistConversations();render();closeSidebar();content.scrollTop=0;
  }
  function closeConversationMenu(){$("conversationMenu").classList.remove("show");$("conversationMenu").replaceChildren()}
  function openConversationMenu(id,x,y){
@@ -343,7 +343,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   if(action==="lock"){
    if(c.locked){
     const pin=window.prompt("このチャットのロック解除パスワードを入力してください");if(pin===null)return;
-    try{await decryptChat(c,pin);activeId=id}catch(_){toast("パスワードが違うか、ロックデータを復号できません");return}
+    try{await decryptChat(c,pin);activeId=id;closeSidebar()}catch(_){toast("パスワードが違うか、ロックデータを復号できません");return}
    }else{
     const pin=window.prompt("ロック用パスワードを設定してください（6文字以上）");if(pin===null)return;
     if(pin.length<6){toast("パスワードは6文字以上にしてください");return}
