@@ -196,8 +196,8 @@ class NativeDecoderOnlyTransformer:
 
     architecture = "pecp_decoder_only_transformer"
 
-    def __init__(self, *, vocab_size: int, d_model: int = 128,
-                 n_heads: int = 4, n_layers: int = 2, max_seq_len: int = 128,
+    def __init__(self, *, vocab_size: int, d_model: int = 64,
+                 n_heads: int = 2, n_layers: int = 1, max_seq_len: int = 64,
                  dropout: float = 0.1) -> None:
         if vocab_size < 260 or d_model < 16 or d_model > 1024:
             raise ValueError("invalid_transformer_vocabulary_or_width")
@@ -219,6 +219,16 @@ class NativeDecoderOnlyTransformer:
     def _torch_module():
         try:
             import torch
+            # Render Free exposes a fraction of one CPU core. Prevent PyTorch
+            # from creating a large intra/inter-op worker pool on that host.
+            if not getattr(torch, "_pecp_cpu_threads_configured", False):
+                torch.set_num_threads(1)
+                try:
+                    torch.set_num_interop_threads(1)
+                except RuntimeError:
+                    # Another library may already have initialized the pool.
+                    pass
+                torch._pecp_cpu_threads_configured = True
             from torch import nn
         except ImportError as exc:
             raise RuntimeError(
@@ -319,7 +329,7 @@ class NativeDecoderOnlyTransformer:
         generator.manual_seed(seed)
         self.eval()
         generated = list(prompt_ids) or [BOS_ID]
-        with torch.no_grad():
+        with torch.inference_mode():
             for _ in range(max_new_tokens):
                 window = generated[-self.config["max_seq_len"]:]
                 inputs = torch.tensor([window], dtype=torch.long)
@@ -377,9 +387,9 @@ class NativeDecoderOnlyTransformer:
 class NativeTransformerTrainer:
     """Reproducible supervised next-token trainer with isolated holdout evaluation."""
 
-    def __init__(self, *, vocab_size: int = 512, d_model: int = 128,
-                 n_heads: int = 4, n_layers: int = 2, max_seq_len: int = 128,
-                 dropout: float = 0.1, learning_rate: float = 3e-4,
+    def __init__(self, *, vocab_size: int = 384, d_model: int = 64,
+                 n_heads: int = 2, n_layers: int = 1, max_seq_len: int = 64,
+                 dropout: float = 0.05, learning_rate: float = 3e-4,
                  weight_decay: float = 0.01, gradient_clip: float = 1.0) -> None:
         if not math.isfinite(learning_rate) or not 1e-6 <= learning_rate <= 0.01:
             raise ValueError("learning_rate_out_of_range")
@@ -402,9 +412,9 @@ class NativeTransformerTrainer:
             "external_model_required": False,
         }
 
-    def fit(self, dataset: NativeModelDataset, *, epochs: int = 1, batch_size: int = 8,
-            max_steps: int = 100, seed: int = 17, vocab_size: int | None = None,
-            max_examples_per_epoch: int = 20_000, resume: bool = False) -> dict[str, Any]:
+    def fit(self, dataset: NativeModelDataset, *, epochs: int = 1, batch_size: int = 2,
+            max_steps: int = 20, seed: int = 17, vocab_size: int | None = None,
+            max_examples_per_epoch: int = 256, resume: bool = False) -> dict[str, Any]:
         """Train from an in-memory dataset or a re-iterable rights-gated corpus stream."""
         if not hasattr(dataset, "iter_documents") and not hasattr(dataset, "documents"):
             raise TypeError("fit_requires_reiterable_native_dataset")

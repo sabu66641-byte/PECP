@@ -232,3 +232,28 @@ def test_runtime_exposes_model_but_does_not_train_on_live_dialogue(tmp_path):
         str(tmp_path / "dataset.json"), str(tmp_path / "model.json")
     )
     assert restored.native_language_model_report()["model"]["trained_documents"] == 1
+
+
+def test_distribution_cache_is_bounded_and_invalidated_after_incremental_training():
+    dataset = NativeModelDataset()
+    dataset.add_document(
+        "あいうえお" * 8, source="cache-fixture",
+        authorization_granted=True, split="train", document_id="cache-one",
+    )
+    model = NativeCharacterLanguageModel(order=3)
+    model.fit(dataset)
+    first = model._distribution("あいう")
+    assert model._distribution("あいう") is first
+    assert model.report()["distribution_cache_entries"] == 1
+
+    for index in range(model._distribution_cache_capacity + 20):
+        model._distribution(f"context-{index}")
+    assert model.report()["distribution_cache_entries"] == model.report()["distribution_cache_capacity"]
+
+    dataset.add_document(
+        "あいうあいうかきくけこ", source="cache-fixture",
+        authorization_granted=True, split="train", document_id="cache-two",
+    )
+    model.fit(dataset, reset=False)
+    assert model.report()["distribution_cache_entries"] == 0
+    assert model._distribution("あいう") is not first

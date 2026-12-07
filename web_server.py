@@ -10,7 +10,7 @@ import json
 import os
 import re
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -20,6 +20,10 @@ WEB_ROOT = ROOT / "web"
 MAX_BODY_BYTES = 65_536
 MAX_MESSAGE_CHARS = 12_000
 _RUNTIME_LOCK = threading.RLock()
+# Bound native math-library worker pools before any optional ML package loads.
+for _thread_env in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[_thread_env] = "1"
+os.environ.setdefault("MALLOC_ARENA_MAX", "2")
 
 import sys
 sys.path.insert(0, str(ROOT / "src"))
@@ -245,7 +249,7 @@ def main() -> None:
     port = int(os.environ.get("PORT", os.environ.get("PECP_WEB_PORT", "8000")))
     if host not in {"127.0.0.1", "::1", "localhost"} and not os.environ.get("PECP_ACCESS_TOKEN"):
         raise SystemExit("Set PECP_ACCESS_TOKEN before exposing PECP to a network.")
-    server = ThreadingHTTPServer((host, port), PECPRequestHandler)
+    server = HTTPServer((host, port), PECPRequestHandler)
     print(f"PECP chat listening on http://{host}:{port}", flush=True)
     try:
         server.serve_forever()
