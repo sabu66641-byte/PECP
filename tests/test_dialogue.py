@@ -269,3 +269,68 @@ def test_short_statement_does_not_announce_a_related_topic():
         {"turns": [previous], "related_conversations": []},
     )
     assert "とのつながりを確認しました" not in result["reply"]
+
+
+
+def test_greeting_invites_a_natural_next_turn():
+    result = PECPDialogue().compose("こんにちは", report("こんにちは"))
+    assert result["reply"].startswith("こんにちは。")
+    assert "何を一緒に進めましょうか" in result["reply"]
+    assert "手伝えます" in result["reply"]
+
+
+def test_ee_is_not_assumed_to_be_affirmative_without_a_closed_question():
+    result = PECPDialogue().compose(
+        "ええ",
+        report("ええ"),
+        {"turns": [{"user": "今日はどうでしたか？", "assistant": "どんなことがありましたか？"}]},
+    )
+    assert result["details"]["intent"] == "acknowledgement"
+    assert "肯定・否定の結論は付与していません" in result["details"]["confidence"]["basis"]
+
+
+def test_ee_is_affirmative_after_a_closed_yes_no_question():
+    previous = {"user": "変更を進めてもよいですか？", "assistant": "この設定で進めてもよろしいですか？"}
+    result = PECPDialogue().compose(
+        "ええ",
+        report("ええ"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert result["details"]["intent"] == "affirmative"
+    assert result["reply"] == "はい、その前提で進めます。"
+
+
+def test_ee_question_mark_is_not_read_as_affirmation():
+    result = PECPDialogue().compose("ええ？", report("ええ？"))
+    assert result["details"]["intent"] == "question"
+
+
+def test_iie_is_negative_after_a_closed_yes_no_question():
+    previous = {"user": "変更してよいですか？", "assistant": "この案で進めてもよろしいですか？"}
+    result = PECPDialogue().compose(
+        "いいえ",
+        report("いいえ"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert result["details"]["intent"] == "negative_answer"
+    assert "前提にせず" in result["reply"]
+
+
+def test_english_yes_is_contextual_after_a_closed_question():
+    previous = {"user": "Should I apply this change?", "assistant": "Would you like me to proceed with this setting?"}
+    result = PECPDialogue().compose(
+        "yes",
+        report("yes"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert result["details"]["intent"] == "affirmative"
+
+
+def test_english_yes_is_not_assumed_after_an_open_question():
+    previous = {"user": "What would you like to do?", "assistant": "What should we work on next?"}
+    result = PECPDialogue().compose(
+        "yeah",
+        report("yeah"),
+        {"turns": [previous], "related_conversations": []},
+    )
+    assert result["details"]["intent"] == "acknowledgement"

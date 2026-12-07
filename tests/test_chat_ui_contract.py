@@ -39,3 +39,32 @@ def test_settings_use_regular_sections_and_clear_local_history_action():
 def test_settings_icon_is_a_simple_slider_control_not_an_irregular_gear_path():
     assert 'id="settingsButton"' in HTML
     assert '<path d="M4 6h16M4 12h16M4 18h16"/>' in HTML
+
+
+
+def test_conversation_context_menu_supports_all_requested_actions():
+    for label in ("ピン留め", "名前を変更", "アーカイブ", "チャットをロック", "削除"):
+        assert label in HTML
+    assert ".conversation-menu button.danger{color:#ff7777}" in HTML
+    assert 'class="conversation-menu"' in HTML
+
+
+def test_sidebar_overlay_dims_the_chat_instead_of_brightening_it():
+    assert "background:rgba(0,0,0,.48)" in HTML
+    assert "rgba(255,255,255,.075)" not in HTML
+
+
+def test_archived_and_locked_conversations_have_persistent_metadata():
+    assert "pinned:c.pinned===true" in HTML
+    assert "archived:c.archived===true" in HTML
+    assert "locked:c.locked===true" in HTML
+    assert "history-archive-toggle" in HTML
+
+
+
+def test_locked_chat_content_is_encrypted_at_rest():
+    assert 'name:"AES-GCM"' in HTML
+    assert 'name:"PBKDF2"' in HTML
+    assert "iterations:210000" in HTML
+    assert "lockCiphertext" in HTML
+    assert "messages:c.locked?[]:" in HTML

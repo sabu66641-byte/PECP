@@ -101,16 +101,47 @@ def _extractive_summary(text: str, limit: int = 4) -> str:
     return "\n".join(sentences[index] for index in sorted(chosen))
 
 
-def _intent(prompt: str) -> str:
+def _is_yes_no_question(text: str) -> bool:
+    """Recognize a prior closed question; open questions must not consume 'ええ' as yes."""
+    source = _text(text, 600).rstrip()
+    if not source.endswith(("?", "？")):
+        return False
+    body = source[:-1].strip().casefold()
+    if re.search(r"(何|なに|誰|だれ|どこ|どんな|どう|いつ|なぜ|どうして|どうやって|どの|いくつ|いくら|what|which|who|where|when|why|how)", body):
+        return False
+    if re.match(r"^(would you like me to|do you want me to|should i|can i|may i|shall i|is it okay if|are you okay with)\b", body):
+        return True
+    return bool(re.search(
+        r"(ですか|ますか|でしょうか|よろしいですか|いいですか|でいいですか|でよいですか|可能ですか|できますか|しますか|でしょう)$",
+        body,
+    ))
+
+
+def _intent(prompt: str, previous: dict | None = None) -> str:
     source = prompt.strip()
     lower = source.casefold()
     if re.fullmatch(r"(こんにちは|こんばんは|おはよう|やあ|hi|hello|hey)[！!。．\s]*", lower):
         return "greeting"
     if any(x in source for x in ("ありがとう", "助かった", "感謝")):
         return "thanks"
+    previous_assistant = _text((previous or {}).get("assistant"), 600)
+    if re.fullmatch(r"いや[！!。．\s]*", lower) and _is_yes_no_question(previous_assistant):
+        return "negative_answer"
     if re.match(r"^(いや|違う|そうじゃなく|それは違|訂正すると|正確には|前の説明は違)", source):
         return "correction"
-    if re.fullmatch(r"(そう|そうだね|そうですね|なるほど|うん|はい|わかった|分かった|了解|ok|okay)[！!。．\s]*", lower):
+    short_reply = re.fullmatch(
+        r"(ええ|はい|うん|そう|そうだね|そうですね|なるほど|わかった|分かった|了解|ok|okay|yeah|yes|yep|sure|いいえ|いや|no|nope)[！!。．.\s]*",
+        lower,
+    )
+    if short_reply:
+        if source.rstrip().endswith(("?", "？")):
+            return "question"
+        if _is_yes_no_question(previous_assistant):
+            normalized = lower.strip("！!。．. ")
+            if normalized in {"いいえ", "いや", "no", "nope"}:
+                return "negative_answer"
+            if normalized in {"ええ", "はい", "うん", "そう", "そうだね", "そうですね", "ok", "okay", "yeah", "yes", "yep", "sure"}:
+                return "affirmative"
         return "acknowledgement"
     if any(x in source for x in ("要約", "まとめて", "要点を", "短くして")):
         return "summarize"
@@ -341,9 +372,9 @@ class PECPDialogue:
         governance = faculties.get("governance_judgement", {}) if isinstance(faculties.get("governance_judgement", {}), dict) else {}
         self_state = faculties.get("self_subjectivity", {}) if isinstance(faculties.get("self_subjectivity", {}), dict) else {}
 
-        intent = _intent(prompt)
-        source = _body_after_instruction(prompt, intent)
         previous = turns[-1] if turns else None
+        intent = _intent(prompt, previous)
+        source = _body_after_instruction(prompt, intent)
         focus = _context_focus(reading, previous)
         key_terms = [
             _text(item.get("term"), 80)
@@ -376,14 +407,20 @@ class PECPDialogue:
         }
 
         if intent == "greeting":
-            reply = "こんにちは。"
-            confidence = {"level": "high", "basis": "挨拶への会話応答です。", "verified": True}
+            reply = "こんにちは。今日は何を一緒に進めましょうか？調べものやアイデアの整理、開発の相談など、必要なことを手伝えます。"
+            confidence = {"level": "high", "basis": "挨拶への自然な会話応答です。", "verified": True}
+        elif intent == "affirmative":
+            reply = "はい、その前提で進めます。"
+            confidence = {"level": "high", "basis": "直前の閉じた質問に対する肯定応答として解釈しました。", "verified": True}
+        elif intent == "negative_answer":
+            reply = "わかりました。その案は前提にせず、別の方向で考えます。"
+            confidence = {"level": "high", "basis": "直前の閉じた質問に対する否定応答として解釈しました。", "verified": True}
         elif intent == "thanks":
             reply = "どういたしまして。"
             confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
         elif intent == "acknowledgement":
             reply = "了解しました。" if previous else "わかりました。"
-            confidence = {"level": "high", "basis": "会話上の応答です。", "verified": True}
+            confidence = {"level": "high", "basis": "短い相づちとして受け取りました。肯定・否定の結論は付与していません。", "verified": True}
         elif intent == "small_talk":
             if any(word in prompt for word in ("元気", "調子")):
                 reply = "人のような体調や気分はありませんが、今は正常に応答できています。あなたはどうですか？"

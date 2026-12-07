@@ -90,8 +90,20 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .composer-meta{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:9px;min-height:21px}
 .engine-chip{font-size:9px;letter-spacing:.1em;color:#a1a1a5;border:1px solid #3b3b3f;border-radius:20px;padding:5px 10px}
 .privacy-note{font-size:9px;color:#77777b;text-align:center}
-.overlay{position:fixed;inset:0;background:rgba(255,255,255,.075);z-index:4;display:none;backdrop-filter:blur(0)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.48);z-index:4;display:none;backdrop-filter:blur(0)}
 .overlay.show{display:block}
+.conversation-menu{position:fixed;z-index:30;width:230px;padding:6px;background:#242427;border:1px solid #454549;border-radius:13px;box-shadow:0 14px 40px #0009;display:none}
+.conversation-menu.show{display:block}
+.conversation-menu button{width:100%;min-height:39px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:#e1e1e4;text-align:left;font-size:12px;cursor:pointer}
+.conversation-menu button:hover{background:#343438}
+.conversation-menu button.danger{color:#ff7777}
+.conversation-menu button.danger:hover{background:#3b2427}
+.history-item{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.history-item.pinned:before{content:"固定";display:inline-block;margin-right:7px;padding:2px 5px;border-radius:5px;background:#38383c;color:#d5d5d8;font-size:9px}
+.history-archive-toggle{width:100%;margin-top:7px;padding:9px 12px;border:0;border-top:1px solid #343437;background:transparent;color:#99999e;text-align:left;font-size:11px;cursor:pointer}
+.history-archive-toggle:hover{color:#d0d0d3;background:#29292c}
+.history-locked{color:#929296!important}
+@media(max-width:640px){.conversation-menu{left:14px!important;right:14px!important;bottom:18px!important;top:auto!important;width:auto}}
 .auth-layer,.settings-layer{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;place-items:center;padding:20px;z-index:10}
 .auth-card,.settings-card{width:min(440px,100%);max-height:min(84dvh,720px);overflow:auto;background:#222225;border:1px solid #48484d;border-radius:16px;padding:22px}
 .auth-card h2,.settings-card h2{font-size:17px;margin:0 0 9px}
@@ -246,6 +258,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="conversation-menu" id="conversationMenu" role="menu" aria-label="会話の操作"></div>
 <script>
 (() => {
  const $=id=>document.getElementById(id);
@@ -254,9 +267,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  let conversations=[],activeId=null,busy=false;
  const tokenKey="pecp_access_token";
  const token=()=>sessionStorage.getItem(tokenKey)||"";
- function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),messages:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
+ function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),pinned:c.pinned===true,archived:c.archived===true,locked:c.locked===true,lockSalt:typeof c.lockSalt==="string"?c.lockSalt:"",lockIv:typeof c.lockIv==="string"?c.lockIv:"",lockCiphertext:typeof c.lockCiphertext==="string"?c.lockCiphertext:"",messages:c.locked?[]:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
  function persistConversations(){try{localStorage.setItem(storageKey,JSON.stringify(conversations.slice(0,30).map(c=>({...c,messages:c.messages.slice(-80)}))))}catch(_){toast("端末の履歴を保存できませんでした。古い会話を削除してください。")}}
- conversations=loadConversations();activeId=conversations[0]?.id||null;
+ conversations=loadConversations();activeId=conversations.find(c=>!c.archived&&!c.locked)?.id||null;
+ let showArchived=false,longPressTimer=null,longPressTriggered=false;
  const newId=()=>"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const current=()=>conversations.find(c=>c.id===activeId);
  function toast(message){$("toast").textContent=message;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
@@ -268,15 +282,92 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  function closeSidebar(){if(mobileView()){app.classList.remove("mobile-sidebar-open");$("sidebar").classList.remove("open");$("sidebarOverlay").classList.remove("show")}else{app.classList.add("sidebar-collapsed");localStorage.setItem(sidebarKey,"true")} $("sidebarToggle").setAttribute("aria-expanded","false")}
  function toggleSidebar(){if(mobileView()){if($("sidebar").classList.contains("open"))closeSidebar();else openSidebar()}else if(app.classList.contains("sidebar-collapsed"))openSidebar();else closeSidebar()}
  function createConversation(){
-  const c={id:newId(),title:"New Chat",messages:[]};conversations.unshift(c);activeId=c.id;persistConversations();render();closeSidebar();content.scrollTop=0;
+  const c={id:newId(),title:"New Chat",pinned:false,archived:false,locked:false,lockSalt:"",lockIv:"",lockCiphertext:"",messages:[]};conversations.unshift(c);activeId=c.id;persistConversations();render();closeSidebar();content.scrollTop=0;
+ }
+ function closeConversationMenu(){$("conversationMenu").classList.remove("show");$("conversationMenu").replaceChildren()}
+ function openConversationMenu(id,x,y){
+  const c=conversations.find(item=>item.id===id);if(!c)return;
+  const menu=$("conversationMenu");menu.replaceChildren();
+  const actions=[
+   [c.pinned?"ピン留めを解除":"ピン留め","pin"],
+   ["名前を変更","rename"],
+   [c.archived?"アーカイブを解除":"アーカイブ","archive"],
+   [c.locked?"チャットのロックを解除":"チャットをロック","lock"],
+   ["削除","delete","danger"]
+  ];
+  for(const [label,action,style] of actions){const button=document.createElement("button");button.type="button";button.textContent=label;button.dataset.action=action;if(style)button.className=style;button.onclick=()=>{closeConversationMenu();handleConversationAction(c.id,action)};menu.append(button)}
+  if(mobileView()){menu.style.left="";menu.style.top=""}else{
+   menu.style.left=Math.max(10,Math.min(x,window.innerWidth-250))+"px";
+   menu.style.top=Math.max(10,Math.min(y,window.innerHeight-250))+"px";
+  }
+  menu.classList.add("show");
+ }
+ function bytesToBase64(bytes){
+  let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);
+ }
+ function base64ToBytes(value){const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes}
+ async function deriveChatKey(pin,salt){
+  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ }
+ async function encryptChat(c,pin){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await deriveChatKey(pin,salt);
+  const plaintext=new TextEncoder().encode(JSON.stringify({title:c.title,messages:c.messages.slice(-80)}));
+  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plaintext);
+  c.lockSalt=bytesToBase64(salt);c.lockIv=bytesToBase64(iv);c.lockCiphertext=bytesToBase64(new Uint8Array(encrypted));
+  c.locked=true;c.title="ロック中のチャット";c.messages=[];
+ }
+ async function decryptChat(c,pin){
+  const salt=base64ToBytes(c.lockSalt),iv=base64ToBytes(c.lockIv),ciphertext=base64ToBytes(c.lockCiphertext);
+  const key=await deriveChatKey(pin,salt);
+  const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ciphertext);
+  const payload=JSON.parse(new TextDecoder().decode(plaintext));
+  if(!payload||typeof payload.title!=="string"||!Array.isArray(payload.messages))throw new Error("invalid_locked_chat_payload");
+  c.title=payload.title;c.messages=payload.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80);
+  c.locked=false;c.lockSalt="";c.lockIv="";c.lockCiphertext="";
+ }
+ async function handleConversationAction(id,action){
+  const c=conversations.find(item=>item.id===id);if(!c)return;
+  if(action==="rename"&&c.locked){toast("名前を変更するには先にロックを解除してください");return}
+  if(action==="pin")c.pinned=!c.pinned;
+  if(action==="rename"){
+   const next=window.prompt("新しい会話名を入力してください",c.title);
+   if(next===null)return;
+   const title=next.trim().slice(0,80);if(!title){toast("会話名を空にはできません");return}c.title=title;
+  }
+  if(action==="archive"){
+   c.archived=!c.archived;
+   if(c.archived&&activeId===id)activeId=conversations.find(item=>item.id!==id&&!item.archived&&!item.locked)?.id||null;
+  }
+  if(action==="lock"){
+   if(c.locked){
+    const pin=window.prompt("このチャットのロック解除パスワードを入力してください");if(pin===null)return;
+    try{await decryptChat(c,pin);activeId=id;closeSidebar()}catch(_){toast("パスワードが違うか、ロックデータを復号できません");return}
+   }else{
+    const pin=window.prompt("ロック用パスワードを設定してください（6文字以上）");if(pin===null)return;
+    if(pin.length<6){toast("パスワードは6文字以上にしてください");return}
+    const confirmPin=window.prompt("確認のため、同じパスワードをもう一度入力してください");if(confirmPin!==pin){toast("入力が一致しません");return}
+    try{await encryptChat(c,pin);if(activeId===id)activeId=null}catch(_){toast("このブラウザでは暗号化ロックを利用できません");return}
+   }
+  }
+  if(action==="delete"){
+   if(!window.confirm("この会話を端末から削除します。この操作は取り消せません。続けますか？"))return;
+   conversations=conversations.filter(item=>item.id!==id);
+   if(activeId===id)activeId=conversations.find(item=>!item.archived&&!item.locked)?.id||null;
+  }
+  persistConversations();render();
  }
  function renderHistory(){
   const list=$("history");list.innerHTML="";
-  if(!conversations.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="会話はまだありません";list.append(empty);return}
-  conversations.forEach(c=>{
-   const b=document.createElement("button");b.className="history-item"+(c.id===activeId?" active":"");b.textContent=c.title;
-   b.onclick=()=>{activeId=c.id;render();closeSidebar()};list.append(b);
+  const visible=conversations.filter(c=>showArchived?c.archived:!c.archived).sort((a,b)=>Number(b.pinned)-Number(a.pinned));
+  if(!visible.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent=showArchived?"アーカイブした会話はありません":"会話はまだありません";list.append(empty)}
+  visible.forEach(c=>{
+   const b=document.createElement("button");b.className="history-item"+(c.id===activeId?" active":"")+(c.pinned?" pinned":"")+(c.locked?" history-locked":"");b.dataset.id=c.id;
+   b.textContent=c.locked?"ロック中のチャット":c.title;b.title=c.locked?"ロックされています":c.title;
+   b.onclick=()=>{if(longPressTriggered){longPressTriggered=false;return}if(c.locked){handleConversationAction(c.id,"lock");return}activeId=c.id;render();closeSidebar()};list.append(b);
   });
+  const archive=document.createElement("button");archive.type="button";archive.className="history-archive-toggle";archive.textContent=showArchived?"通常の会話に戻る":"アーカイブを表示";archive.onclick=()=>{showArchived=!showArchived;renderHistory()};list.append(archive);
  }
  function addMessage(role,text,target=messages){
   const row=document.createElement("article");row.className="message "+(role==="user"?"user-message":"assistant-message");
@@ -316,6 +407,12 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage(input.value)}});
  $("newChatSide").onclick=createConversation;$("newChatTop").onclick=createConversation;
  $("sidebarToggle").onclick=openSidebar;
+ const historyList=$("history");
+ historyList.addEventListener("pointerdown",event=>{const item=event.target.closest(".history-item");if(!item||event.pointerType!=="touch")return;longPressTriggered=false;clearTimeout(longPressTimer);longPressTimer=setTimeout(()=>{longPressTriggered=true;openConversationMenu(item.dataset.id,event.clientX,event.clientY)},520)});
+ ["pointerup","pointercancel","pointerleave"].forEach(type=>historyList.addEventListener(type,()=>clearTimeout(longPressTimer)));
+ historyList.addEventListener("contextmenu",event=>{const item=event.target.closest(".history-item");if(!item)return;event.preventDefault();openConversationMenu(item.dataset.id,event.clientX,event.clientY)});
+ document.addEventListener("click",event=>{if(!$("conversationMenu").contains(event.target))closeConversationMenu()});
+ document.addEventListener("keydown",event=>{if(event.key==="Escape")closeConversationMenu()});
  $("sidebarCloseButton").onclick=closeSidebar;
  $("sidebarOverlay").onclick=()=>{if(mobileView())closeSidebar()};
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("settingsLayer").style.display==="grid")$("settingsLayer").style.display="none";else if(mobileView())closeSidebar()}});

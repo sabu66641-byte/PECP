@@ -15,6 +15,18 @@ jobs:
         with:
           python-version: "3.11"
       - run: python -m pip install -e ".[dev]"
+      - name: Check inline browser JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
+          if not scripts:
+              raise SystemExit("No inline browser script found")
+          Path("/tmp/pecp-chat-ui.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/pecp-chat-ui.js
       - run: pytest
 
   neural-model:
