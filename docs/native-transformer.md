@@ -155,6 +155,11 @@ materializes tokenized documents before sampling windows. Raising the limits
 without changing the data pipeline would increase memory pressure and is not
 an acceptable way to scale training on a small web instance.
 
+The candidate-source and rights register is maintained in
+[docs/corpus-acquisition.md](corpus-acquisition.md). In particular, modern
+Japanese corpora may have commercial-use review conditions, and public-domain
+status must be checked under the applicable jurisdiction and for each item.
+
 A real Japanese/English training run requires:
 - A source manifest recording exact URL, publisher, license, access date,
   attribution requirements, and redistribution/training permissions.
