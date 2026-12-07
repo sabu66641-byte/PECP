@@ -8,7 +8,8 @@ portable checkpoints. Live conversations are never ingested automatically.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, OrderedDict
+import heapq
 from dataclasses import dataclass
 import hashlib
 import json
@@ -252,6 +253,15 @@ class NativeCharacterLanguageModel:
         self._trained_characters = 0
         self._skipped_context_updates = 0
         self._trained_document_ids: set[str] = set()
+        # Small LRU avoids rebuilding the same character distribution for
+        # repeated contexts while keeping the Free instance's memory bounded.
+        self._distribution_cache_capacity = 96
+        self._distribution_cache: OrderedDict[str, dict[str, float]] = OrderedDict()
+        self._sorted_vocabulary: tuple[str, ...] | None = None
+
+    def _invalidate_distribution_cache(self) -> None:
+        self._distribution_cache.clear()
+        self._sorted_vocabulary = None
 
     def reset(self) -> None:
         self._counts = {"": Counter()}
@@ -260,6 +270,7 @@ class NativeCharacterLanguageModel:
         self._trained_characters = 0
         self._skipped_context_updates = 0
         self._trained_document_ids = set()
+        self._invalidate_distribution_cache()
 
     def _observe(self, text: str) -> None:
         symbols = list(text)
@@ -287,6 +298,8 @@ class NativeCharacterLanguageModel:
         for row in new_rows:
             self._observe(row.text)
             self._trained_document_ids.add(row.document_id)
+        if new_rows:
+            self._invalidate_distribution_cache()
         return {
             "status": "trained" if self._trained_documents else "no_training_documents",
             "documents_used_this_call": len(new_rows),
@@ -297,9 +310,20 @@ class NativeCharacterLanguageModel:
         }
 
     def _distribution(self, context: str) -> dict[str, float]:
-        vocabulary = sorted(self._vocabulary)
+        key = context[-self.order:]
+        cached = self._distribution_cache.get(key)
+        if cached is not None:
+            self._distribution_cache.move_to_end(key)
+            return cached
+
+        if self._sorted_vocabulary is None:
+            self._sorted_vocabulary = tuple(sorted(self._vocabulary))
+        vocabulary = self._sorted_vocabulary
         if not vocabulary:
             return {}
+        cache_capacity = max(1, min(
+            self._distribution_cache_capacity, 8192 // len(vocabulary)
+        ))
         root = self._counts.get("", Counter())
         root_total = sum(root.values())
         denominator = root_total + self.smoothing * len(vocabulary)
@@ -307,22 +331,22 @@ class NativeCharacterLanguageModel:
             token: (root.get(token, 0) + self.smoothing) / denominator
             for token in vocabulary
         }
-        usable = context[-self.order:]
-        for width in range(1, min(self.order, len(usable)) + 1):
-            suffix = usable[-width:]
-            counts = self._counts.get(suffix)
+        for width in range(1, min(self.order, len(key)) + 1):
+            counts = self._counts.get(key[-width:])
             if not counts:
                 continue
             total = sum(counts.values())
             weight = total / (total + self.smoothing * len(vocabulary))
-            observed = {
-                token: counts.get(token, 0) / total
-                for token in vocabulary
-            }
+            backoff_weight = 1.0 - weight
             probabilities = {
-                token: weight * observed[token] + (1.0 - weight) * probabilities[token]
+                token: weight * (counts.get(token, 0) / total)
+                + backoff_weight * probabilities[token]
                 for token in vocabulary
             }
+
+        self._distribution_cache[key] = probabilities
+        if len(self._distribution_cache) > cache_capacity:
+            self._distribution_cache.popitem(last=False)
         return probabilities
 
     def predict_next(self, context: str, *, top_k: int = 5) -> dict[str, Any]:
@@ -333,14 +357,12 @@ class NativeCharacterLanguageModel:
         if not self._trained_documents:
             return {"status": "untrained", "predictions": []}
         distribution = self._distribution(context)
-        ranked = sorted(
-            (
-                (token, probability)
-                for token, probability in distribution.items()
-                if token not in {_EOS, _UNK}
-            ),
+        ranked = heapq.nsmallest(
+            top_k,
+            ((token, probability) for token, probability in distribution.items()
+             if token not in {_EOS, _UNK}),
             key=lambda pair: (-pair[1], pair[0]),
-        )[:top_k]
+        )
         return {
             "status": "ok" if ranked else "no_character_candidates",
             "predictions": [
@@ -381,14 +403,12 @@ class NativeCharacterLanguageModel:
         stopped_on_eos = False
         for _ in range(max_new_characters):
             distribution = self._distribution(working)
-            ranked = sorted(
-                (
-                    (token, probability)
-                    for token, probability in distribution.items()
-                    if token not in {_UNK}
-                ),
+            ranked = heapq.nsmallest(
+                top_k,
+                ((token, probability) for token, probability in distribution.items()
+                 if token not in {_UNK}),
                 key=lambda pair: (-pair[1], pair[0]),
-            )[:top_k]
+            )
             if not ranked:
                 break
             if top_k == 1:
@@ -487,6 +507,11 @@ class NativeCharacterLanguageModel:
             "trained_characters": self._trained_characters,
             "skipped_context_updates_at_memory_limit": self._skipped_context_updates,
             "max_contexts": self.max_contexts,
+            "distribution_cache_entries": len(self._distribution_cache),
+            "distribution_cache_capacity": max(1, min(
+                self._distribution_cache_capacity,
+                8192 // max(1, len(self._vocabulary)),
+            )),
             "external_model_required": False,
             "limitations": [
                 "character n-gram baseline; not a Transformer or pretrained foundation model",
