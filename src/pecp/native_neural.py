@@ -579,16 +579,15 @@ class NativeTransformerTrainer:
             "external_model_required": False,
         }
 
-    def evaluate_sequences(self, sequences: list[list[int]]) -> dict[str, Any]:
+    def evaluate_sequences(self, sequences: Iterable[list[int]]) -> dict[str, Any]:
         if self.model is None:
             return {"status": "model_unavailable", "mean_loss": None}
-        if not sequences:
-            return {"status": "no_validation_documents", "mean_loss": None, "perplexity": None}
         torch, nn = NativeDecoderOnlyTransformer._torch_module()
         self.model.eval()
-        total_loss, total_tokens = 0.0, 0
+        total_loss, total_tokens, document_count = 0.0, 0, 0
         with torch.no_grad():
             for sequence in sequences:
+                document_count += 1
                 for offset in range(0, max(1, len(sequence) - 1), self.model.config["max_seq_len"]):
                     chunk = sequence[offset:offset + self.model.config["max_seq_len"] + 1]
                     if len(chunk) < 2:
@@ -602,16 +601,17 @@ class NativeTransformerTrainer:
                     )
                     total_loss += float(loss.item())
                     total_tokens += targets.numel()
+        if document_count == 0:
+            return {"status": "no_validation_documents", "mean_loss": None, "perplexity": None}
         if total_tokens == 0:
             return {"status": "no_validation_tokens", "mean_loss": None, "perplexity": None}
         mean_loss = total_loss / total_tokens
         return {
             "status": "evaluated",
-            "documents": len(sequences),
+            "documents": document_count,
             "tokens": total_tokens,
             "mean_loss": mean_loss,
             "perplexity": math.exp(min(mean_loss, 50.0)),
-            "split": "validation",
             "training_data_used_for_evaluation": False,
         }
 
