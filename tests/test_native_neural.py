@@ -10,7 +10,6 @@ from pecp import (
     NativeTransformerTrainer,
     PECPRuntime,
     NativeCorpusStream,
-    NativeTransformerTrainer,
 )
 
 
@@ -285,3 +284,14 @@ def test_free_tier_transformer_defaults_are_bounded():
         "max_seq_len": 64,
         "dropout": 0.05,
     }
+
+
+def test_optional_transformer_uses_single_cpu_thread():
+    torch = pytest.importorskip("torch")
+    trainer = make_trainer()
+    trainer.fit(
+        make_dataset(), epochs=1, batch_size=1, max_steps=1,
+        seed=23, max_examples_per_epoch=2, vocab_size=280,
+    )
+    assert torch.get_num_threads() == 1
+    assert torch.get_num_interop_threads() == 1

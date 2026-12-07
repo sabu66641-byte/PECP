@@ -595,7 +595,7 @@ class NativeTransformerTrainer:
         torch, nn = NativeDecoderOnlyTransformer._torch_module()
         self.model.eval()
         total_loss, total_tokens, document_count = 0.0, 0, 0
-        with torch.no_grad():
+        with torch.inference_mode():
             for sequence in sequences:
                 document_count += 1
                 for offset in range(0, max(1, len(sequence) - 1), self.model.config["max_seq_len"]):
