@@ -267,7 +267,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
  let conversations=[],activeId=null,busy=false;
  const tokenKey="pecp_access_token";
  const token=()=>sessionStorage.getItem(tokenKey)||"";
- function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),pinned:c.pinned===true,archived:c.archived===true,locked:c.locked===true,lockSalt:typeof c.lockSalt==="string"?c.lockSalt:"",lockHash:typeof c.lockHash==="string"?c.lockHash:"",messages:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
+ function loadConversations(){try{const value=JSON.parse(localStorage.getItem(storageKey)||"[]");if(!Array.isArray(value))return [];return value.filter(c=>c&&typeof c.id==="string"&&Array.isArray(c.messages)).slice(0,30).map(c=>({id:c.id,title:String(c.title||"New Chat").slice(0,80),pinned:c.pinned===true,archived:c.archived===true,locked:c.locked===true,lockSalt:typeof c.lockSalt==="string"?c.lockSalt:"",lockIv:typeof c.lockIv==="string"?c.lockIv:"",lockCiphertext:typeof c.lockCiphertext==="string"?c.lockCiphertext:"",messages:c.locked?[]:c.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80).map(m=>({role:m.role,text:m.text.slice(0,16000),details:m.details||null}))}));}catch(_){return []}}
  function persistConversations(){try{localStorage.setItem(storageKey,JSON.stringify(conversations.slice(0,30).map(c=>({...c,messages:c.messages.slice(-80)}))))}catch(_){toast("端末の履歴を保存できませんでした。古い会話を削除してください。")}}
  conversations=loadConversations();activeId=conversations.find(c=>!c.archived&&!c.locked)?.id||null;
  let showArchived=false,longPressTimer=null,longPressTriggered=false;
@@ -302,9 +302,30 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   }
   menu.classList.add("show");
  }
- async function pinDigest(pin,salt){
-  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+":"+pin));
-  return Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,"0")).join("");
+ function bytesToBase64(bytes){
+  let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);
+ }
+ function base64ToBytes(value){const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes}
+ async function deriveChatKey(pin,salt){
+  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ }
+ async function encryptChat(c,pin){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await deriveChatKey(pin,salt);
+  const plaintext=new TextEncoder().encode(JSON.stringify({title:c.title,messages:c.messages.slice(-80)}));
+  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plaintext);
+  c.lockSalt=bytesToBase64(salt);c.lockIv=bytesToBase64(iv);c.lockCiphertext=bytesToBase64(new Uint8Array(encrypted));
+  c.locked=true;c.title="ロック中のチャット";c.messages=[];
+ }
+ async function decryptChat(c,pin){
+  const salt=base64ToBytes(c.lockSalt),iv=base64ToBytes(c.lockIv),ciphertext=base64ToBytes(c.lockCiphertext);
+  const key=await deriveChatKey(pin,salt);
+  const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,ciphertext);
+  const payload=JSON.parse(new TextDecoder().decode(plaintext));
+  if(!payload||typeof payload.title!=="string"||!Array.isArray(payload.messages))throw new Error("invalid_locked_chat_payload");
+  c.title=payload.title;c.messages=payload.messages.filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").slice(-80);
+  c.locked=false;c.lockSalt="";c.lockIv="";c.lockCiphertext="";
  }
  async function handleConversationAction(id,action){
   const c=conversations.find(item=>item.id===id);if(!c)return;
@@ -320,16 +341,16 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
   }
   if(action==="lock"){
    if(c.locked){
-    const pin=window.prompt("このチャットのロック解除コードを入力してください");if(pin===null)return;
-    try{if(await pinDigest(pin,c.lockSalt)!==c.lockHash){toast("ロック解除コードが一致しません");return}}catch(_){toast("このブラウザではロック解除を利用できません");return}
-    c.locked=false;c.lockSalt="";c.lockHash="";activeId=id;
+    const pin=window.prompt("このチャットのロック解除パスワードを入力してください");if(pin===null)return;
+    try{await decryptChat(c,pin);activeId=id}catch(_){toast("パスワードが違うか、ロックデータを復号できません");return}
    }else{
-    const pin=window.prompt("ロック解除コードを設定してください（4文字以上）。このロックは画面表示を制御するもので、保存データ自体は暗号化しません。");if(pin===null)return;
-    if(pin.length<4){toast("ロック解除コードは4文字以上にしてください");return}
-    const confirmPin=window.prompt("確認のため、同じコードをもう一度入力してください");if(confirmPin!==pin){toast("入力が一致しません");return}
-    try{const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");c.lockSalt=salt;c.lockHash=await pinDigest(pin,salt);c.locked=true;if(activeId===id)activeId=null}catch(_){toast("このブラウザではチャットロックを利用できません");return}
+    const pin=window.prompt("ロック用パスワードを設定してください（6文字以上）");if(pin===null)return;
+    if(pin.length<6){toast("パスワードは6文字以上にしてください");return}
+    const confirmPin=window.prompt("確認のため、同じパスワードをもう一度入力してください");if(confirmPin!==pin){toast("入力が一致しません");return}
+    try{await encryptChat(c,pin);if(activeId===id)activeId=null}catch(_){toast("このブラウザでは暗号化ロックを利用できません");return}
    }
   }
+  if(action==="rename"&&c.locked){toast("名前を変更するには先にロックを解除してください");return}
   if(action==="delete"){
    if(!window.confirm("この会話を端末から削除します。この操作は取り消せません。続けますか？"))return;
    conversations=conversations.filter(item=>item.id!==id);
