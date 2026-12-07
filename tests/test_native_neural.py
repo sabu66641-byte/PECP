@@ -224,7 +224,7 @@ def _write_reviewed_corpus(path, count=80):
         index += 1
         if index > 500:
             break
-    path.write_text("\\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
+    path.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
     return rows
 
 
