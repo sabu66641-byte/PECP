@@ -379,3 +379,14 @@ def test_greetings_match_language_and_time_of_day():
     assert evening["reply"].startswith("こんばんは。")
     assert english["reply"].startswith("Hello.")
     assert "What can I help you with today?" in english["reply"]
+
+
+
+def test_ee_after_open_topic_fragment_is_not_assumed_affirmative():
+    for prior in ("この件について？", "その言葉の意味は？", "この仕組みを説明して？"):
+        result = PECPDialogue().compose(
+            "ええ",
+            report("ええ"),
+            {"turns": [{"user": "質問", "assistant": prior}], "related_conversations": []},
+        )
+        assert result["details"]["intent"] == "acknowledgement", prior
