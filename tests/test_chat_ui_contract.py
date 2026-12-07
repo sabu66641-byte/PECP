@@ -59,3 +59,12 @@ def test_archived_and_locked_conversations_have_persistent_metadata():
     assert "archived:c.archived===true" in HTML
     assert "locked:c.locked===true" in HTML
     assert "history-archive-toggle" in HTML
+
+
+
+def test_locked_chat_content_is_encrypted_at_rest():
+    assert 'name:"AES-GCM"' in HTML
+    assert 'name:"PBKDF2"' in HTML
+    assert "iterations:210000" in HTML
+    assert "lockCiphertext" in HTML
+    assert "messages:c.locked?[]:" in HTML
