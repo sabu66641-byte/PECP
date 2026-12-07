@@ -109,8 +109,10 @@ def _is_yes_no_question(text: str) -> bool:
     body = source[:-1].strip().casefold()
     if re.search(r"(何|なに|誰|だれ|どこ|いつ|なぜ|どうして|どうやって|どの|いくつ|いくら|what|which|who|where|when|why|how)", body):
         return False
+    if re.match(r"^(would you like me to|do you want me to|should i|can i|may i|shall i|is it okay if|are you okay with)\\b", body):
+        return True
     return bool(re.search(
-        r"(ですか|ますか|でしょうか|よろしいですか|いいですか|可能ですか|できますか|しますか|でしょう|would you|do you|should i|can i|shall i)$",
+        r"(ですか|ますか|でしょうか|よろしいですか|いいですか|でいいですか|でよいですか|可能ですか|できますか|しますか|でしょう)$",
         body,
     ))
 
