@@ -6,6 +6,7 @@ from typing import Any
 from .cognition import InternalReasoner
 from .continuity import ContinuityMemoryKernel
 from .learning import SkillLearner
+from .evaluation import evaluate_runtime
 from .online_learning import IncrementalExperienceLearner
 from .adapters import ObservationAdapterRegistry
 from .advanced import ProofKernel
@@ -1190,3 +1191,8 @@ class PECPRuntime:
         report["learning"] = self.kernel.learning_metrics()
         report["journal"] = self.kernel.verify_journal()
         return report
+
+
+    def run_pcde_assessment(self) -> dict:
+        """Run the read-only PCDE evidence assessment for this runtime."""
+        return evaluate_runtime(self)
