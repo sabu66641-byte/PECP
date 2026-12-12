@@ -1190,9 +1190,110 @@ class PECPRuntime:
         report["active_observation_agenda"] = self.online_learner.propose_next_observations()
         report["learning"] = self.kernel.learning_metrics()
         report["journal"] = self.kernel.verify_journal()
+        report["pcde_assessment"] = self.run_pcde_assessment()
         return report
 
 
     def run_pcde_assessment(self) -> dict:
         """Run the read-only PCDE evidence assessment for this runtime."""
         return evaluate_runtime(self)
+
+
+    def record_pcde_exploration(
+        self,
+        *,
+        uncertainty_before: float,
+        uncertainty_after: float,
+        source_ref: str,
+        transfer_success: bool | None = None,
+    ) -> dict:
+        """Record an environment-measured exploration outcome; no action is executed."""
+        import math
+        for value in (uncertainty_before, uncertainty_after):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) < 0
+            ):
+                raise ValueError("uncertainty values must be finite and non-negative")
+        if transfer_success is not None and not isinstance(transfer_success, bool):
+            raise ValueError("transfer_success must be bool or None")
+        if not self.kernel._valid_ref(source_ref):
+            raise ValueError("source_ref must be a valid traceable reference")
+        payload = {
+            "uncertainty_before": float(uncertainty_before),
+            "uncertainty_after": float(uncertainty_after),
+            "source_ref": source_ref,
+            "transfer_success": transfer_success,
+        }
+        self.kernel._append("pcde_exploration_measurement_recorded", payload, "PECP_MEASUREMENT")
+        return {"status": "recorded", **payload, "authority": "measurement_only"}
+
+    def record_pcde_intervention(
+        self,
+        *,
+        intervention_id: str,
+        predicted: Any,
+        observed: Any,
+        source_ref: str,
+    ) -> dict:
+        """Record a controlled intervention's prediction and environment outcome."""
+        import math
+        if not str(intervention_id).strip():
+            raise ValueError("intervention_id must not be empty")
+        for value in (predicted, observed):
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                raise ValueError("predicted and observed must be JSON scalar values")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError("predicted and observed numbers must be finite")
+        if not self.kernel._valid_ref(source_ref):
+            raise ValueError("source_ref must be a valid traceable reference")
+        payload = {
+            "intervention_id": str(intervention_id)[:160],
+            "predicted": predicted,
+            "observed": observed,
+            "source_ref": source_ref,
+        }
+        self.kernel._append("pcde_intervention_measurement_recorded", payload, "PECP_MEASUREMENT")
+        return {"status": "recorded", **payload, "authority": "measurement_only"}
+
+    def record_pcde_consciousness_probe(
+        self,
+        *,
+        theory: str,
+        indicator: str,
+        result: str,
+        source_ref: str,
+        method: str,
+    ) -> dict:
+        """Record a theory-specific functional probe, never a consciousness verdict."""
+        allowed = {
+            "global_workspace": {"global_broadcast_access", "workspace_competition", "selective_reportability"},
+            "higher_order": {"higher_order_state_monitoring", "confidence_access", "state_representation"},
+            "recurrent_processing": {"recurrent_state_dependence", "recurrence_perturbation_sensitivity"},
+            "integrated_information": {"integration_proxy", "irreducibility_proxy"},
+            "predictive_processing": {"prediction_error_update", "counterfactual_prediction"},
+        }
+        if theory not in allowed or indicator not in allowed[theory]:
+            raise ValueError("unsupported consciousness theory indicator")
+        if result not in {"supported", "not_supported", "inconclusive"}:
+            raise ValueError("result must be supported, not_supported, or inconclusive")
+        if not self.kernel._valid_ref(source_ref):
+            raise ValueError("source_ref must be a valid traceable reference")
+        if not str(method).strip():
+            raise ValueError("method must not be empty")
+        payload = {
+            "theory": theory,
+            "indicator": indicator,
+            "result": result,
+            "source_ref": source_ref,
+            "method": str(method)[:300],
+        }
+        self.kernel._append("pcde_consciousness_probe_recorded", payload, "PECP_MEASUREMENT")
+        return {
+            "status": "recorded",
+            **payload,
+            "consciousness_conclusion": "none",
+            "authority": "measurement_only",
+        }
