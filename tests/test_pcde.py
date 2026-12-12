@@ -92,9 +92,9 @@ def test_runtime_pcde_is_read_only_and_reports_missing_domains(tmp_path):
         predicted_probability=0.7,
         source_refs=["observation://pcde/1"],
     )
-    before = runtime.kernel.verify_journal()["event_count"]
+    before = len(runtime.kernel.read_events())
     report = evaluate_runtime(runtime)
-    after = runtime.kernel.verify_journal()["event_count"]
+    after = len(runtime.kernel.read_events())
 
     assert report["suite"] == "PECP-PCDE-1"
     assert report["domains"]["metacognitive_calibration"]["sample_count"] == 1
