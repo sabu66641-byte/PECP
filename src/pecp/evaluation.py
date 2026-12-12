@@ -334,10 +334,23 @@ class PCDEEvaluator:
 def evaluate_runtime(runtime: Any) -> dict:
     """Assess an existing PECPRuntime snapshot without mutating its state."""
     kernel = runtime.kernel
+    events = kernel.read_events()
     return PCDEEvaluator().evaluate(
         episodes=kernel.episodes(),
         skills=runtime.skill_learner.latest_skills().values(),
         trusted_knowledge=kernel.retrieve(),
         stale_facts=kernel.stale_facts(),
+        exploration_records=[
+            event.get("payload", {}) for event in events
+            if event.get("event_type") == "pcde_exploration_measurement_recorded"
+        ],
+        interventions=[
+            event.get("payload", {}) for event in events
+            if event.get("event_type") == "pcde_intervention_measurement_recorded"
+        ],
+        consciousness_probes=[
+            event.get("payload", {}) for event in events
+            if event.get("event_type") == "pcde_consciousness_probe_recorded"
+        ],
         journal_integrity=kernel.verify_journal(),
     )
