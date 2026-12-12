@@ -13,6 +13,7 @@ from .public_sources import FederatedPublicResearchAdapter, public_research_sour
 from .native_model import NativeCharacterLanguageModel, NativeModelDataset
 from .native_neural import ByteBPETokenizer, NativeDecoderOnlyTransformer, NativeTransformerTrainer
 from .corpus import NativeCorpusStream
+from .evaluation import PCDEEvaluator, evaluate_runtime
 
 __all__ = [
     "CognitiveSnapshot",
@@ -37,6 +38,8 @@ __all__ = [
     "NativeDecoderOnlyTransformer",
     "NativeTransformerTrainer",
     "NativeCorpusStream",
+    "PCDEEvaluator",
+    "evaluate_runtime",
     "KnowledgeBase",
     "KnowledgeItem",
     "MissionContract",
