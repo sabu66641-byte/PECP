@@ -101,3 +101,62 @@ def test_runtime_pcde_is_read_only_and_reports_missing_domains(tmp_path):
     assert report["domains"]["causal_world_model"]["status"] == "not_yet_measurable"
     assert report["authority_boundary"]["P.U.C.M."].startswith("independently")
     assert before == after
+
+
+
+def test_runtime_records_exploration_intervention_and_theory_probes_without_verdict(tmp_path):
+    runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
+    runtime.record_pcde_exploration(
+        uncertainty_before=0.9,
+        uncertainty_after=0.4,
+        transfer_success=True,
+        source_ref="observation://pcde/exploration/1",
+    )
+    runtime.record_pcde_intervention(
+        intervention_id="do-load-change",
+        predicted=0.7,
+        observed=0.6,
+        source_ref="observation://pcde/intervention/1",
+    )
+    probe = runtime.record_pcde_consciousness_probe(
+        theory="higher_order",
+        indicator="confidence_access",
+        result="inconclusive",
+        source_ref="observation://pcde/probe/1",
+        method="blinded internal-state access perturbation",
+    )
+    report = runtime.run_pcde_assessment()
+
+    assert report["domains"]["exploration_value"]["held_out_transfer_rate"] == 1.0
+    assert report["domains"]["causal_world_model"]["intervention_count"] == 1
+    assert report["domains"]["consciousness_theory_indicators"]["theories"][
+        "higher_order"
+    ]["status"] == "evidence_recorded"
+    assert probe["consciousness_conclusion"] == "none"
+
+
+def test_pcde_measurement_apis_reject_untraceable_or_invalid_inputs(tmp_path):
+    import pytest
+
+    runtime = PECPRuntime(str(tmp_path / "memory.jsonl"))
+    with pytest.raises(ValueError):
+        runtime.record_pcde_exploration(
+            uncertainty_before=-1,
+            uncertainty_after=0,
+            source_ref="observation://invalid/1",
+        )
+    with pytest.raises(ValueError):
+        runtime.record_pcde_intervention(
+            intervention_id="test",
+            predicted=float("nan"),
+            observed=0,
+            source_ref="observation://invalid/2",
+        )
+    with pytest.raises(ValueError):
+        runtime.record_pcde_consciousness_probe(
+            theory="unknown",
+            indicator="self_awareness",
+            result="supported",
+            source_ref="observation://invalid/3",
+            method="invalid probe",
+        )
