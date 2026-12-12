@@ -109,3 +109,21 @@ measurements.
 These benchmarks are external research references, not claims that PECP has
 already passed them. PCDE is a PECP-specific initial evaluation harness and
 does not replace official benchmark implementations or independent replication.
+
+
+## Recording new measurements
+
+The runtime exposes explicit, append-only measurement methods:
+
+- `record_pcde_exploration(...)` records uncertainty before/after exploration and
+  an optional environment-verified later transfer outcome.
+- `record_pcde_intervention(...)` records a predicted and observed result for
+  a traceable controlled intervention.
+- `record_pcde_consciousness_probe(...)` records one allowed theory-specific
+  functional indicator with its method and evidence reference.
+
+These methods store measurements only. They do not run experiments, manipulate
+the environment, promote knowledge, or issue consciousness conclusions. The
+operator/environment adapter must supply the actual observation and traceable
+reference. `run_once()` includes a read-only PCDE report after its ordinary
+P.A.E.M./P.U.C.M. cycle.
